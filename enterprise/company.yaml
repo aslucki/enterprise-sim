@@ -1,0 +1,17 @@
+# All names and figures in this directory are fictional.
+name: Veltrona Drive Systems
+country: PL
+currency: EUR
+working_days_per_year: 250
+hours_per_shift: 7.5
+
+targets:
+  annual_revenue: 40_000_000
+  revenue_mix:
+    oem: 0.60
+    b2b: 0.25
+    own: 0.15
+  headcount: 250
+
+# Depreciation, energy, premises, maintenance materials and other overhead.
+other_annual_costs: 6_500_000

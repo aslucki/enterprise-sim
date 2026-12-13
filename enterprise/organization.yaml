@@ -1,0 +1,53 @@
+# annual_cost is the average fully loaded cost of one person.
+departments:
+  - id: management
+    name: Management
+    headcount: 3
+    annual_cost: 110_000
+    roles: [managing director, operations director, finance director]
+  - id: sales
+    name: Sales and customer service
+    headcount: 10
+    annual_cost: 45_000
+    roles: [OEM key account manager, B2B account manager, customer service clerk, e-commerce specialist]
+  - id: procurement
+    name: Procurement
+    headcount: 8
+    annual_cost: 42_000
+    roles: [procurement manager, strategic buyer, material planner]
+  - id: manufacturing
+    name: Manufacturing
+    headcount: 163
+    direct_operators: 150
+    annual_cost: 30_000
+    roles: [plant manager, production planner, shift supervisor, line operator]
+  - id: logistics
+    name: Logistics
+    headcount: 20
+    annual_cost: 31_000
+    roles: [logistics manager, warehouse operator, shipping coordinator]
+  - id: quality
+    name: Quality management
+    headcount: 15
+    annual_cost: 40_000
+    roles: [quality manager, customer quality engineer, process quality engineer, inspector]
+  - id: maintenance
+    name: Maintenance
+    headcount: 12
+    annual_cost: 39_000
+    roles: [maintenance manager, mechanical technician, electrical technician]
+  - id: engineering
+    name: Product development
+    headcount: 10
+    annual_cost: 55_000
+    roles: [engineering manager, design engineer, process engineer]
+  - id: finance
+    name: Finance
+    headcount: 6
+    annual_cost: 45_000
+    roles: [controller, accountant]
+  - id: support
+    name: HR and IT
+    headcount: 5
+    annual_cost: 45_000
+    roles: [HR specialist, IT administrator]

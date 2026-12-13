@@ -1,0 +1,13 @@
+.workspace/
+.claude/
+CLAUDE.md
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+data/
+runs/

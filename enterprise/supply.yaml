@@ -1,0 +1,33 @@
+# Each part has a single approved supplier for now. on_time is the share of deliveries arriving as promised.
+suppliers:
+  - {id: S01, name: Lingang Micromotor, country: CN, lead_time_days: 70, on_time: 0.82, payment_days: 30}
+  - {id: S02, name: Hanse Magnetics, country: DE, lead_time_days: 56, on_time: 0.85, payment_days: 45}
+  - {id: S03, name: Polimer Precision, country: PL, lead_time_days: 14, on_time: 0.95, payment_days: 60}
+  - {id: S04, name: Moravia Castings, country: CZ, lead_time_days: 28, on_time: 0.90, payment_days: 60}
+  - {id: S05, name: Baltic Electronics, country: LT, lead_time_days: 42, on_time: 0.88, payment_days: 45}
+  - {id: S06, name: Silesia Wire and Harness, country: PL, lead_time_days: 10, on_time: 0.96, payment_days: 45}
+  - {id: S07, name: Valmet Machining Parts, country: IT, lead_time_days: 35, on_time: 0.87, payment_days: 60}
+  - {id: S08, name: Karpaty Components, country: SK, lead_time_days: 21, on_time: 0.93, payment_days: 45}
+
+parts:
+  - {id: motor-micro, name: DC micro motor, unit: pcs, price: 1.90, supplier: S01}
+  - {id: motor-drive, name: DC drive motor, unit: pcs, price: 14.00, supplier: S01}
+  - {id: magnet-set, name: Ferrite magnet set, unit: pcs, price: 2.60, supplier: S02}
+  - {id: gears-plastic, name: Moulded gear set, unit: pcs, price: 0.45, supplier: S03}
+  - {id: housing-moulded, name: Moulded housing, unit: pcs, price: 0.55, supplier: S03}
+  - {id: retail-pack, name: Retail packaging, unit: pcs, price: 1.50, supplier: S03}
+  - {id: housing-diecast, name: Die-cast housing, unit: pcs, price: 1.90, supplier: S04}
+  - {id: valve-body, name: Brass valve body, unit: pcs, price: 4.20, supplier: S04}
+  - {id: pcb-sensor, name: Position sensor board, unit: pcs, price: 0.70, supplier: S05}
+  - {id: pcb-control, name: Control board, unit: pcs, price: 7.50, supplier: S05}
+  - {id: copper-wire, name: Copper winding wire, unit: kg, price: 10.00, supplier: S06}
+  - {id: harness, name: Connector harness, unit: pcs, price: 0.40, supplier: S06}
+  - {id: lamination-stack, name: Lamination stack, unit: pcs, price: 1.90, supplier: S07}
+  - {id: gears-steel, name: Steel gear set, unit: pcs, price: 2.40, supplier: S07}
+  - {id: lead-screw, name: Lead screw, unit: pcs, price: 9.00, supplier: S07}
+  - {id: plunger, name: Steel plunger, unit: pcs, price: 1.80, supplier: S07}
+  - {id: tube-aluminium, name: Aluminium tube set, unit: pcs, price: 6.00, supplier: S08}
+  - {id: bearing-set, name: Bearing set, unit: pcs, price: 0.60, supplier: S08}
+  - {id: microswitch, name: Microswitch, unit: pcs, price: 0.35, supplier: S08}
+  - {id: seal-kit, name: Seal kit, unit: pcs, price: 0.60, supplier: S08}
+  - {id: spring, name: Return spring, unit: pcs, price: 0.20, supplier: S08}

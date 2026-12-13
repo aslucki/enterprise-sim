@@ -1,0 +1,65 @@
+# demand is average units per year. lead_time_days is what the customer expects between order and delivery.
+customers:
+  - id: C01
+    name: Hayashi Motor Europe
+    segment: oem
+    ordering: schedule
+    lead_time_days: 5
+    payment_days: 60
+    demand: {HFA: 1_600_000, SAM: 500_000, TLA: 400_000}
+  - id: C02
+    name: Brenner Fluid Control
+    segment: b2b
+    ordering: order
+    lead_time_days: 28
+    payment_days: 45
+    demand: {SOL: 120_000}
+  - id: C03
+    name: Ostra Agri Machinery
+    segment: b2b
+    ordering: order
+    lead_time_days: 35
+    payment_days: 60
+    demand: {SOL: 60_000, LAC: 8_000}
+  - id: C04
+    name: Nordheim Furniture Systems
+    segment: b2b
+    ordering: order
+    lead_time_days: 21
+    payment_days: 45
+    demand: {LAC: 26_000}
+  - id: C05
+    name: Calder Care Beds
+    segment: b2b
+    ordering: order
+    lead_time_days: 28
+    payment_days: 30
+    demand: {LAC: 14_000}
+  - id: C06
+    name: Vestra Appliances
+    segment: b2b
+    ordering: order
+    lead_time_days: 21
+    payment_days: 60
+    demand: {GMU: 134_000}
+  - id: C07
+    name: Automation Depot (distributor)
+    segment: own
+    ordering: stock
+    lead_time_days: 3
+    payment_days: 30
+    demand: {VL-LA: 22_000, VL-GM: 40_000}
+  - id: C08
+    name: Makers Supply (distributor)
+    segment: own
+    ordering: stock
+    lead_time_days: 3
+    payment_days: 30
+    demand: {VL-LA: 13_000, VL-GM: 24_000}
+  - id: C09
+    name: Veltrona web shop
+    segment: own
+    ordering: stock
+    lead_time_days: 2
+    payment_days: 0
+    demand: {VL-LA: 5_000, VL-GM: 5_000}

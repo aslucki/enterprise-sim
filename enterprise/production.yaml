@@ -1,0 +1,22 @@
+# crew is operators per shift. oee covers breakdowns, speed losses, scrap and changeovers at normal lot sizes.
+lines:
+  - id: L1
+    name: HVAC actuator line
+    shifts: 3
+    crew: 12
+    oee: 0.80
+  - id: L2
+    name: Gear motor line
+    shifts: 3
+    crew: 18
+    oee: 0.80
+  - id: L3
+    name: Latch and solenoid line
+    shifts: 2
+    crew: 16
+    oee: 0.85
+  - id: L4
+    name: Linear actuator line
+    shifts: 2
+    crew: 14
+    oee: 0.80

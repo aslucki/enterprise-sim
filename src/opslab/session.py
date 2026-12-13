@@ -14,7 +14,7 @@ from asyncua import ua
 from opslab import factory, opcua
 from opslab.advance import FOLDER, advance
 from opslab.erp.client import Client
-from opslab.mes import sync
+from opslab.mes import live, sync
 from opslab.mes.client import Mes
 from opslab.mes.report import report
 from opslab.profile import load
@@ -58,25 +58,37 @@ class Counts:
         return taken
 
 
-async def _count(counts: Counts, alive, every: float, flush) -> None:
+async def _count(counts: Counts, watched: list[str], alive, every: float, flush, show) -> None:
+    """Read the PLC once a second: add up what comes off the line and pass on whatever changed."""
     due = time.monotonic() + every
+    last: dict = {}
     while alive():
         try:
             async with OpcClient(opcua.DEFAULT_URL) as client:
                 nodes = {str(n.nodeid.Identifier): n for n in await opcua._variables(client.nodes.objects)}
-                good, bad = (nodes[name] for name in COUNTERS)
+                missing = [name for name in (*COUNTERS, *watched) if name not in nodes]
+                if missing:
+                    print(f"the PLC does not publish {', '.join(missing)}")
+                    return
                 while alive():
-                    values = [await node.read_data_value(raise_on_bad_status=False) for node in (good, bad)]
-                    # Out of service while the simulation is stopped.
-                    if all(v.StatusCode.is_good() for v in values):
-                        counts.read(*(int(v.Value.Value) for v in values))
+                    values = {}
+                    for name in (*COUNTERS, *watched):
+                        value = await nodes[name].read_data_value(raise_on_bad_status=False)
+                        if value.StatusCode.is_good():  # out of service while the simulation is stopped
+                            values[name] = value.Value.Value
+                    if all(name in values for name in COUNTERS):
+                        counts.read(*(int(values[name]) for name in COUNTERS))
                         print(f"\r3D line: {counts.good} good, {counts.bad} bad since the last report ", end="")
+                    changed = {n: v for n, v in values.items() if n in watched and last.get(n) != v}
+                    if changed:
+                        show(changed)
+                        last.update(changed)
                     if time.monotonic() >= due:
                         print()
                         flush()
                         due = time.monotonic() + every
                     await asyncio.sleep(1)
-        except (OSError, TimeoutError, ua.UaError, ConnectionError, KeyError):
+        except (OSError, TimeoutError, ua.UaError, ConnectionError):
             await asyncio.sleep(1)
 
 
@@ -91,8 +103,16 @@ def run(line_id: str, minutes: float) -> None:
         raise RuntimeError(f"{line_id} has no order to work on at the moment")
     sync.load_line(mes, enterprise, line)
     sync.send_orders(erp, mes, enterprise, line)
+    connection = live.register(line)
+    watched = [tag["address"] for tag in live.tags(line)]
     since = datetime.now().replace(microsecond=0)
     counts = Counts()
+
+    def show(changed: dict) -> None:
+        try:
+            live.send(mes, connection, changed)
+        except Exception as error:  # the live view is extra: counting and booking go on without it
+            print(f"\nlive view: {error}")
 
     def flush() -> None:
         nonlocal since
@@ -120,10 +140,11 @@ def run(line_id: str, minutes: float) -> None:
     print("Accept opening the project, switch on OPC UA publishing if it is off, and press Play.")
     print(f"Units are recorded every {minutes:g} minutes and when you close the window.")
     try:
-        asyncio.run(_count(counts, lambda: app.poll() is None, minutes * 60, flush))
+        asyncio.run(_count(counts, watched, lambda: app.poll() is None, minutes * 60, flush, show))
     except KeyboardInterrupt:
         app.terminate()
     finally:
         print()
         flush()
+        show({tag["address"]: 0 for tag in live.tags(line) if tag["signal"] == "state"})  # idle: nobody watches it now
         print(f"{line_id} is handed back to the simulator.")

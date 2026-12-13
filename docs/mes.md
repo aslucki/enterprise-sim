@@ -15,6 +15,7 @@ Sign in as `admin` with the password in `infra/openmes/.env`.
 |---|---|
 | Line and its stations | Line and workstations |
 | Product made on the line | Product type with a route through the stations |
+| Shift pattern (8 hours from 06:00, every day) | Shifts |
 | Submitted work order not yet finished | Work order for the quantity still to make |
 
 Running the command again changes nothing; an order already in OpenMES is left as it is there.
@@ -35,6 +36,10 @@ was on. Press Play; every two minutes, and when you close the window, the new go
 
 The counts are read over OPC UA, so publishing must be switched on in the simulator.
 
+**Station by station**, open *Shift Monitor* in OpenMES and pick a station. Each station's state and unit count arrive
+as they change: working, waiting for a unit, finished but blocked, faulty or jammed. Jams and faults appear as stops
+waiting for a reason. These signals do not move the order quantities; only the reports above do.
+
 A demo, from a clean start: run `infra/openmes/setup.sh`, then the command above with `--every 1`, choose 4× speed,
 and keep ERPNext's work order and OpenMES's order list open beside it. The first units arrive after about half a
 minute of running.
@@ -42,7 +47,8 @@ minute of running.
 ## Limits
 
 - What is recorded stays: there is no undo short of resetting ERPNext and simulating again.
-- OpenMES gets each report as a finished batch, so it does not show a unit moving from station to station.
+- Single units are not tracked through the stations in OpenMES: it shows states and counts, and each report as a
+  finished batch.
 - Breakdowns are not simulated while the line is handed over; stop a station on the 3D line instead (`Fault1` to
   `Fault5`).
 - OpenMES records events at the time they arrive, so it only follows the line from now on. The history since January

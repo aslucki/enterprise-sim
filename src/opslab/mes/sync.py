@@ -3,6 +3,7 @@
 from opslab.erp.client import Client
 from opslab.mes.client import Mes, MesError
 from opslab.profile import Enterprise, Line
+from opslab.sim.calendar import FIRST_SHIFT
 
 OPEN = ("In Process", "Not Started")
 
@@ -15,6 +16,7 @@ def load_line(mes: Mes, enterprise: Enterprise, line: Line) -> dict:
     for station in line.stations:
         if station.id not in stations:
             mes.create(f"lines/{stored['id']}/workstations", {"code": station.id, "name": station.name})
+    load_shifts(mes, stored["id"], line)
     products = [p for p in enterprise.products if p.line == line.id]
     rows = [{"code": p.id, "name": p.name, "unit_of_measure": "pcs", "external_system": "erpnext"} for p in products]
     check(mes.erp_import("products", {"products": rows}))
@@ -22,6 +24,18 @@ def load_line(mes: Mes, enterprise: Enterprise, line: Line) -> dict:
     templates = [{"product_type_code": p.id, "template_name": f"{p.id} on {line.id}", "steps": route(line)}
                  for p in products]  # fmt: skip
     return check(mes.erp_import("process-templates", {"templates": templates}))
+
+
+def load_shifts(mes: Mes, line_id: int, line: Line) -> None:
+    """The monitor shows one shift at a time. Every day of the week, so that a weekend session shows up too."""
+    known = {row["code"] for row in mes.get("shifts")}
+    for number in range(line.shifts):
+        code = f"{line.id}-{number + 1}"
+        if code not in known:
+            start = (FIRST_SHIFT.hour + number * 8) % 24
+            mes.create("shifts", {"name": f"Shift {number + 1}", "code": code, "line_id": line_id,
+                                  "start_time": f"{start:02}:00", "end_time": f"{(start + 8) % 24:02}:00",
+                                  "days_of_week": [1, 2, 3, 4, 5, 6, 7]})  # fmt: skip
 
 
 def route(line: Line) -> list[dict]:

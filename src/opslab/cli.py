@@ -7,7 +7,7 @@ from pathlib import Path
 
 import httpx
 
-from opslab import economics, rates
+from opslab import economics, factory, opcua, rates
 from opslab.erp.actions import Books
 from opslab.erp.book import Booker
 from opslab.erp.client import Client, ErpError
@@ -111,6 +111,11 @@ def main() -> None:
     command.add_argument("--seeds", type=int, default=5, help="runs to average per scenario")
     command.add_argument("--since", type=date.fromisoformat, default=date(2026, 3, 1), help="skip the start-up weeks")
     command.add_argument("--until", type=date.fromisoformat, help="last simulated day (default: today)")
+    command = commands.add_parser("build-line", help="write the 3D scene of a line for Open Industry Project")
+    command.add_argument("line", help="a line id from production.yaml, e.g. L2")
+    command = commands.add_parser("watch", help="show the variables of an OPC UA server, such as the 3D line")
+    command.add_argument("--url", default=opcua.DEFAULT_URL)
+    command.add_argument("--once", action="store_true", help="read once instead of refreshing")
     command = commands.add_parser("fetch-rates", help="update the stored NBP exchange rates")
     command.add_argument("--start", type=date.fromisoformat, default=date(2025, 12, 1))
     command.add_argument("--end", type=date.fromisoformat, default=date.today())
@@ -118,6 +123,16 @@ def main() -> None:
 
     if args.command == "summary":
         print(summary(args.path))
+    elif args.command == "build-line":
+        try:
+            print(f"written to {factory.build(load(), args.line)}")
+        except ValueError as error:
+            sys.exit(f"error: {error}")
+    elif args.command == "watch":
+        try:
+            opcua.watch(args.url, once=args.once)
+        except RuntimeError as error:
+            sys.exit(f"error: {error}")
     elif args.command == "fetch-rates":
         print(f"{rates.fetch(args.start, args.end)} rates written to {rates.PATH}")
     elif args.command == "compare":

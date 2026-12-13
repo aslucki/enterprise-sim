@@ -1,5 +1,6 @@
 # stations are passed in the order listed; a line stops when any of them does. failure_share splits the line's
 # breakdowns between them, service_every is running hours between preventive services.
+# process_seconds is one unit's time at a station, for lines that are built in 3D (factory/).
 # crew is operators per shift. oee covers breakdowns, speed losses, scrap and changeovers at normal lot sizes.
 lines:
   - id: L1
@@ -19,11 +20,11 @@ lines:
     crew: 18
     oee: 0.80
     stations:
-      - {id: L2-10, name: Coil winder, failure_share: 0.3, service_every: 80, service_hours: 3}
-      - {id: L2-20, name: Rotor and stator press, failure_share: 0.2, service_every: 120, service_hours: 2}
-      - {id: L2-30, name: Gear assembly, failure_share: 0.2, service_every: 120, service_hours: 2}
-      - {id: L2-40, name: Housing assembly, failure_share: 0.1, service_every: 160, service_hours: 2}
-      - {id: L2-50, name: Load tester, failure_share: 0.2, service_every: 150, service_hours: 2}
+      - {id: L2-10, name: Coil winder, failure_share: 0.3, service_every: 80, service_hours: 3, process_seconds: 16}
+      - {id: L2-20, name: Rotor and stator press, failure_share: 0.2, service_every: 120, service_hours: 2, process_seconds: 12}
+      - {id: L2-30, name: Gear assembly, failure_share: 0.2, service_every: 120, service_hours: 2, process_seconds: 14}
+      - {id: L2-40, name: Housing assembly, failure_share: 0.1, service_every: 160, service_hours: 2, process_seconds: 11}
+      - {id: L2-50, name: Load tester, failure_share: 0.2, service_every: 150, service_hours: 2, process_seconds: 13}
   - id: L3
     name: Latch and solenoid line
     shifts: 2

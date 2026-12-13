@@ -1,0 +1,15 @@
+{
+  "name": "A faulty station stops the line behind it and the line recovers",
+  "duration": 400,
+  "inputs": [
+    { "at": 100, "tag": "Fault3", "value": true },
+    { "at": 220, "tag": "Fault3", "value": false }
+  ],
+  "checks": [
+    { "at": 110, "tag": "State3", "equals": 3 },
+    { "at": 200, "tag": "State2", "equals": 2 },
+    { "at": 200, "tag": "State5", "equals": 0 },
+    { "always": true, "max": 8, "probe": { "count": {} } },
+    { "eventually": true, "from": 390, "tag": "Good", "min": 10 }
+  ]
+}

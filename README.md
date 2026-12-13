@@ -57,10 +57,15 @@ running), then `uv run opslab load-erp`. How the company behaves and what is lef
 Exchange rates come from the National Bank of Poland and are stored in [reference/](reference/);
 `uv run opslab fetch-rates` updates them.
 
+## The line in 3D
+
+Line L2 also runs as a physical simulation with its own PLC program and OPC UA: see [docs/factory.md](docs/factory.md).
+
 ## Layout
 
 | Path | Content |
 |---|---|
+| [factory/](factory/) | 3D lines: scene, PLC program, tests |
 | [enterprise/](enterprise/) | Master data: organization, lines, products, parts, suppliers, customers, chart of accounts |
 | [docs/company.md](docs/company.md) | The company and the operating tensions built into it |
 | [docs/processes.md](docs/processes.md) | Core business processes, ownership and measures |

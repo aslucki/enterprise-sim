@@ -4,7 +4,13 @@ version = "0.1.0"
 description = "Enterprise Operations Lab: a simulated mid-sized manufacturer"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["httpx>=0.28", "pydantic>=2.9", "pyyaml>=6", "simpy>=4.1"]
+dependencies = [
+    "asyncua>=2.2.0",
+    "httpx>=0.28",
+    "pydantic>=2.9",
+    "pyyaml>=6",
+    "simpy>=4.1",
+]
 
 [project.scripts]
 opslab = "opslab.cli:main"

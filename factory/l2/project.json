@@ -1,0 +1,14 @@
+{
+  "version": 7,
+  "name": "L2 Gear motor line",
+  "scene": "scene.json",
+  "program": [
+    "plc/config.st",
+    "plc/program.st"
+  ],
+  "tests": [
+    "tests/fault.test.json",
+    "tests/flow.test.json",
+    "tests/rejects.test.json"
+  ]
+}

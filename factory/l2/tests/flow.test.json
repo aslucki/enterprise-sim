@@ -1,0 +1,10 @@
+{
+  "name": "Units pass all five stations and none is lost",
+  "duration": 300,
+  "checks": [
+    { "eventually": true, "tag": "Tested", "min": 8 },
+    { "eventually": true, "tag": "Good", "min": 7 },
+    { "always": true, "max": 8, "probe": { "count": {} } },
+    { "always": true, "max": 0, "probe": { "count": { "zone": { "min": [-1, -0.1, -2], "max": [12, 0.5, -0.5] } } } }
+  ]
+}

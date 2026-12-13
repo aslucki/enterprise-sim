@@ -71,6 +71,7 @@ class Station(Record):
     failure_share: float = Field(gt=0)
     service_every: float = Field(gt=0)  # running hours
     service_hours: float = Field(gt=0)
+    process_seconds: float | None = Field(default=None, gt=0)
 
 
 class Line(Record):

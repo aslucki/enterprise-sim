@@ -1,0 +1,10 @@
+{
+  "name": "Units the tester reads as bad end up in the bin and the others do not",
+  "duration": 3600,
+  "checks": [
+    { "eventually": true, "tag": "Failed", "min": 2 },
+    { "always": true, "tag": "Rejected", "max": { "tag": "Failed" } },
+    { "eventually": true, "from": 3500, "tag": "Rejected", "min": 2 },
+    { "always": true, "max": 8, "probe": { "count": {} } }
+  ]
+}

@@ -1,0 +1,388 @@
+{
+  "version": 4,
+  "parts": [
+    {
+      "id": "belt",
+      "type": "part",
+      "packageId": "oip.belt-conveyor",
+      "name": "Belt",
+      "position": [
+        0,
+        0.8,
+        0
+      ],
+      "rotationY": 0,
+      "params": {
+        "segments": [
+          [
+            8.7,
+            0
+          ]
+        ],
+        "width": 0.5,
+        "standHeight": 0.8,
+        "fpmUnits": false,
+        "speed": 0.5,
+        "guardOpenings": [
+          [
+            6.85,
+            7.75,
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "id": "feed",
+      "type": "part",
+      "packageId": "oip.box-spawner",
+      "name": "Feed",
+      "position": [
+        0.35,
+        1.25,
+        0
+      ],
+      "rotationY": 0,
+      "params": {
+        "release": "enable",
+        "boxesPerMinute": 1,
+        "mixAttribute": "code",
+        "mixValues": "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,2,2,2",
+        "randomColors": true,
+        "boxColor": "#8a8f98",
+        "runTag": "Feed",
+        "countTag": "Fed",
+        "length": 0.25,
+        "width": 0.15,
+        "height": 0.15,
+        "mass": 3
+      }
+    },
+    {
+      "id": "stop1",
+      "type": "part",
+      "packageId": "oip.blade-stop",
+      "name": "Coil winder stop",
+      "position": [
+        1.5,
+        0.8,
+        0
+      ],
+      "rotationY": 0,
+      "params": {
+        "width": 0.5,
+        "active": true,
+        "tag": "Stop1"
+      }
+    },
+    {
+      "id": "eye1",
+      "type": "part",
+      "packageId": "oip.diffuse-sensor",
+      "name": "Coil winder sensor",
+      "position": [
+        1.38,
+        0.78,
+        -0.31
+      ],
+      "rotationY": 0,
+      "params": {
+        "maxRange": 0.6,
+        "tag": "Eye1"
+      }
+    },
+    {
+      "id": "light1",
+      "type": "part",
+      "packageId": "oip.stack-light",
+      "name": "Coil winder",
+      "position": [
+        1.5,
+        0.8,
+        0.45
+      ],
+      "rotationY": 0,
+      "params": {
+        "tag": "Light1"
+      }
+    },
+    {
+      "id": "stop2",
+      "type": "part",
+      "packageId": "oip.blade-stop",
+      "name": "Rotor and stator press stop",
+      "position": [
+        2.7,
+        0.8,
+        0
+      ],
+      "rotationY": 0,
+      "params": {
+        "width": 0.5,
+        "active": true,
+        "tag": "Stop2"
+      }
+    },
+    {
+      "id": "eye2",
+      "type": "part",
+      "packageId": "oip.diffuse-sensor",
+      "name": "Rotor and stator press sensor",
+      "position": [
+        2.58,
+        0.78,
+        -0.31
+      ],
+      "rotationY": 0,
+      "params": {
+        "maxRange": 0.6,
+        "tag": "Eye2"
+      }
+    },
+    {
+      "id": "light2",
+      "type": "part",
+      "packageId": "oip.stack-light",
+      "name": "Rotor and stator press",
+      "position": [
+        2.7,
+        0.8,
+        0.45
+      ],
+      "rotationY": 0,
+      "params": {
+        "tag": "Light2"
+      }
+    },
+    {
+      "id": "stop3",
+      "type": "part",
+      "packageId": "oip.blade-stop",
+      "name": "Gear assembly stop",
+      "position": [
+        3.9,
+        0.8,
+        0
+      ],
+      "rotationY": 0,
+      "params": {
+        "width": 0.5,
+        "active": true,
+        "tag": "Stop3"
+      }
+    },
+    {
+      "id": "eye3",
+      "type": "part",
+      "packageId": "oip.diffuse-sensor",
+      "name": "Gear assembly sensor",
+      "position": [
+        3.78,
+        0.78,
+        -0.31
+      ],
+      "rotationY": 0,
+      "params": {
+        "maxRange": 0.6,
+        "tag": "Eye3"
+      }
+    },
+    {
+      "id": "light3",
+      "type": "part",
+      "packageId": "oip.stack-light",
+      "name": "Gear assembly",
+      "position": [
+        3.9,
+        0.8,
+        0.45
+      ],
+      "rotationY": 0,
+      "params": {
+        "tag": "Light3"
+      }
+    },
+    {
+      "id": "stop4",
+      "type": "part",
+      "packageId": "oip.blade-stop",
+      "name": "Housing assembly stop",
+      "position": [
+        5.1,
+        0.8,
+        0
+      ],
+      "rotationY": 0,
+      "params": {
+        "width": 0.5,
+        "active": true,
+        "tag": "Stop4"
+      }
+    },
+    {
+      "id": "eye4",
+      "type": "part",
+      "packageId": "oip.diffuse-sensor",
+      "name": "Housing assembly sensor",
+      "position": [
+        4.98,
+        0.78,
+        -0.31
+      ],
+      "rotationY": 0,
+      "params": {
+        "maxRange": 0.6,
+        "tag": "Eye4"
+      }
+    },
+    {
+      "id": "light4",
+      "type": "part",
+      "packageId": "oip.stack-light",
+      "name": "Housing assembly",
+      "position": [
+        5.1,
+        0.8,
+        0.45
+      ],
+      "rotationY": 0,
+      "params": {
+        "tag": "Light4"
+      }
+    },
+    {
+      "id": "stop5",
+      "type": "part",
+      "packageId": "oip.blade-stop",
+      "name": "Load tester stop",
+      "position": [
+        6.3,
+        0.8,
+        0
+      ],
+      "rotationY": 0,
+      "params": {
+        "width": 0.5,
+        "active": true,
+        "tag": "Stop5"
+      }
+    },
+    {
+      "id": "eye5",
+      "type": "part",
+      "packageId": "oip.diffuse-sensor",
+      "name": "Load tester sensor",
+      "position": [
+        6.18,
+        0.78,
+        -0.31
+      ],
+      "rotationY": 0,
+      "params": {
+        "maxRange": 0.6,
+        "tag": "Eye5"
+      }
+    },
+    {
+      "id": "light5",
+      "type": "part",
+      "packageId": "oip.stack-light",
+      "name": "Load tester",
+      "position": [
+        6.3,
+        0.8,
+        0.45
+      ],
+      "rotationY": 0,
+      "params": {
+        "tag": "Light5"
+      }
+    },
+    {
+      "id": "reader",
+      "type": "part",
+      "packageId": "oip.barcode-scanner",
+      "name": "Test result",
+      "position": [
+        6.175,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "params": {
+        "width": 0.9,
+        "surfaceHeight": 0.8,
+        "codeTag": "Result"
+      }
+    },
+    {
+      "id": "eyeReject",
+      "type": "part",
+      "packageId": "oip.diffuse-sensor",
+      "name": "Reject sensor",
+      "position": [
+        6.9,
+        0.78,
+        -0.31
+      ],
+      "rotationY": 0,
+      "params": {
+        "maxRange": 0.6,
+        "tag": "EyeReject"
+      }
+    },
+    {
+      "id": "pusher",
+      "type": "part",
+      "packageId": "oip.diverter",
+      "name": "Reject pusher",
+      "position": [
+        7.3,
+        0.6,
+        -1.373
+      ],
+      "rotationY": 3.141593,
+      "params": {
+        "divertDistance": 0.6,
+        "standHeight": 0.6000000000000001,
+        "tag": "Push"
+      }
+    },
+    {
+      "id": "rejects",
+      "type": "part",
+      "packageId": "oip.despawner",
+      "name": "Reject bin",
+      "position": [
+        7.3,
+        0,
+        1.0
+      ],
+      "rotationY": 0,
+      "params": {
+        "length": 1.6,
+        "width": 1.4,
+        "height": 0.6,
+        "countTag": "Rejected"
+      }
+    },
+    {
+      "id": "good",
+      "type": "part",
+      "packageId": "oip.despawner",
+      "name": "Good units",
+      "position": [
+        9.0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "params": {
+        "length": 0.8,
+        "width": 1.0,
+        "height": 1.2,
+        "countTag": "Good"
+      }
+    }
+  ]
+}

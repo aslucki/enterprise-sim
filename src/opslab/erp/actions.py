@@ -114,7 +114,76 @@ class Books:
 
     # Sales
 
-    def sales_order(self, customer: str, product: str, qty: int, at: datetime, due: date) -> str:
+    def opportunity(self, customer: str, product: str, qty: int, at: datetime) -> str:
+        values = {
+            "company": self.company,
+            "opportunity_from": "Customer",
+            "party_name": self.customers[customer].name,
+            "transaction_date": at.date().isoformat(),
+            "currency": self.currency,
+            "conversion_rate": self.rate(at.date()),
+            "items": [{"item_code": product, "qty": qty, "rate": self.products[product].price}],
+        }
+        return self.erp.insert("Opportunity", values)["name"]
+
+    def quotation(self, opportunity: str, customer: str, product: str, qty: int, price: float, at: datetime,
+                  lead_days: int) -> str:  # fmt: skip
+        day = at.date()
+        item = {
+            "item_code": product,
+            "qty": qty,
+            "rate": price,
+            "warehouse": FINISHED,
+            "prevdoc_doctype": "Opportunity",
+            "prevdoc_docname": opportunity,
+        }
+        values = {
+            "company": self.company,
+            "quotation_to": "Customer",
+            "party_name": self.customers[customer].name,
+            "opportunity": opportunity,
+            "transaction_date": day.isoformat(),
+            "valid_till": (day + timedelta(days=30)).isoformat(),
+            "currency": self.currency,
+            "conversion_rate": self.rate(day),
+            "terms": f"Delivery {lead_days} days after order.",
+            "items": [item],
+            **self._taxes("Sales", self.customers[customer].country),
+        }
+        return self._place("Quotation", values)
+
+    def order_from_quotation(self, quotation: str, at: datetime, due: date) -> str:
+        doc = self.erp.call("erpnext.selling.doctype.quotation.quotation.make_sales_order", source_name=quotation)
+        doc.update(transaction_date=at.date().isoformat(), delivery_date=due.isoformat())
+        doc.update(conversion_rate=self.rate(at.date()))
+        doc.pop("payment_schedule", None)
+        for item in doc["items"]:
+            item.update(delivery_date=due.isoformat(), warehouse=FINISHED)
+        return self._place("Sales Order", doc)
+
+    def lose(self, quotation: str, reason: str, competitor: str) -> None:
+        self.erp.call(
+            "run_doc_method",
+            dt="Quotation",
+            dn=quotation,
+            method="declare_enquiry_lost",
+            args={
+                "lost_reasons_list": [{"lost_reason": reason.capitalize()}],
+                "competitors": [{"competitor": competitor}],
+            },
+        )
+
+    def contract_price(self, customer: str, product: str, price: float, at: datetime) -> str:
+        values = {
+            "item_code": product,
+            "price_list": f"Sales {self.currency}",
+            "customer": self.customers[customer].name,
+            "price_list_rate": price,
+            "valid_from": at.date().isoformat(),
+        }
+        return self.erp.insert("Item Price", values)["name"]
+
+    def sales_order(self, customer: str, product: str, qty: int, at: datetime, due: date, price: float) -> str:
         values = {
             "company": self.company,
             "customer": self.customers[customer].name,
@@ -122,7 +191,7 @@ class Books:
             "delivery_date": due.isoformat(),
             "currency": self.currency,
             "conversion_rate": self.rate(at.date()),
-            "items": [{"item_code": product, "qty": qty, "rate": self.products[product].price, "warehouse": FINISHED}],
+            "items": [{"item_code": product, "qty": qty, "rate": price, "warehouse": FINISHED}],
             **self._taxes("Sales", self.customers[customer].country),
         }
         return self._place("Sales Order", values)

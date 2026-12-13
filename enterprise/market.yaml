@@ -1,0 +1,6 @@
+# Invented competitors. A lost quotation goes to one of those that make the product.
+competitors:
+  - {id: K1, name: Adriatic Drives, products: [LAC, HD-LA, GMU]}
+  - {id: K2, name: Westmark Actuation, products: [LAC, SOL, HD-LA]}
+  - {id: K3, name: Danube Motion, products: [SOL, GMU, HD-GM]}
+  - {id: K4, name: Kestrel Gear Works, products: [GMU, HD-GM, SAM, TLA, HFA]}

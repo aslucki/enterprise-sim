@@ -24,7 +24,7 @@ beyond it. There is nothing to quote per order, and missing a delivery can stop 
 ## 2. Quotation and contract
 
 Request → feasibility (Engineering) → cost and price (Finance) → capacity and material check → quote → order or
-contract. Applies to new B2B business and to OEM annual price reviews. Measures: win rate, **margin of
+contract. Applies to new B2B business and to OEM annual price reviews. Feasibility, costing and the capacity and material check are not simulated as steps yet: the offered lead time follows the line's backlog. Measures: win rate, **margin of
 accepted business**.
 
 ## 3. Production planning and execution

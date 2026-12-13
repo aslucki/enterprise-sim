@@ -14,6 +14,7 @@ class Booker:
         self.reports: dict[str, str] = {}  # nonconformities
         self.complaints: dict[str, str] = {}
         self.actions: dict[str, str] = {}  # corrective actions
+        self.enquiries: dict[str, dict] = {}
 
     def __call__(self, event: Event) -> list[str]:
         """Book the event and return the names of the documents created."""
@@ -27,6 +28,10 @@ class Booker:
             return
         first, case = documents[0], event.case
         match event.activity:
+            case "enquiry received":
+                self.enquiries[case] = {"opportunity": first}
+            case "quotation sent":
+                self.enquiries[case]["quotation"] = first
             case "sales order received":
                 self.sales[case] = {"order": first, "product": event.data["product"]}
             case "sales invoice issued":
@@ -54,8 +59,27 @@ class Booker:
             case "opening balances":
                 return books.open_company(data["parts"], data["finished"], data["cash_eur"], at)
 
+            case "enquiry received":
+                name = books.opportunity(data["customer"], data["product"], data["qty"], at)
+            case "quotation sent":
+                opportunity = self.enquiries[case]["opportunity"]
+                name = books.quotation(opportunity, data["customer"], data["product"], data["qty"], data["price"], at,
+                                       data["lead_days"])  # fmt: skip
+            case "quotation lost":
+                books.lose(self.enquiries[case]["quotation"], data["reason"], data["competitor"])
+                return []
+            case "price review requested":
+                return []
+            case "price agreed":
+                name = books.contract_price(data["customer"], data["product"], data["price"], at)
+
             case "sales order received":
-                name = books.sales_order(data["customer"], data["product"], data["qty"], at, data["due"])
+                if "quotation" in data:
+                    name = books.order_from_quotation(self.enquiries[data["quotation"]]["quotation"], at, data["due"])
+                else:
+                    name = books.sales_order(
+                        data["customer"], data["product"], data["qty"], at, data["due"], data["price"]
+                    )
             case "goods shipped":
                 name = books.deliver(self.sales[case]["order"], data["product"], at)
             case "sales invoice issued":

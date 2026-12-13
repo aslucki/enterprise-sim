@@ -7,6 +7,12 @@ demand:
   rush_extra: 0.4
   rush_lead_days: 3
 
+sales:
+  competitor_drift: 0.015     # competitors' prices move around ours
+  price_reduction:            # asked by contracted customers once a year
+    oem: [0.02, 0.04]
+    b2b: [0.0, 0.02]
+
 supply:
   late_deliveries: true       # each supplier is late as often as its on_time figure says
   delay_share: [0.1, 0.4]     # a late delivery takes this much longer, as a share of the lead time

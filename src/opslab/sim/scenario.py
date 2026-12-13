@@ -19,6 +19,16 @@ class Demand(Record):
     rush_lead_days: int = 3
 
 
+class Sales(Record):
+    quoted_share: float = 0.3  # of B2B demand that is not contracted and has to be won quotation by quotation
+    enquiries_per_month: float = 2  # per B2B customer and product
+    competitor_drift: float = 0  # monthly step of competitors' prices around ours
+    own_price_elasticity: float = 2  # how much own-product sales follow competitors' prices
+    # What contracted customers ask off their price once a year. What is refused partly goes to a competitor.
+    price_reduction: dict[str, tuple[float, float]] = {}  # by segment
+    volume_sensitivity: float = 3  # share of the volume lost for each share of price refused
+
+
 class Outage(Record):
     supplier: str
     start: date = Field(alias="from")
@@ -64,6 +74,9 @@ class Penalties(Record):
 
 
 class Policy(Record):
+    quote_price: float = 1.0  # quoted price against the list price
+    quote_days: tuple[int, int] = (2, 8)  # working days to answer an enquiry
+    price_concession: float = 0.5  # share of a requested price reduction that is granted
     finished_safety_days: dict[str, float] = {"oem": 4, "b2b": 0, "own": 10}
     part_safety_days: float = 10
     purchase_review_days: float = 5
@@ -80,6 +93,7 @@ class Policy(Record):
 class Scenario(Record):
     name: str = "calm"
     demand: Demand = Demand()
+    sales: Sales = Sales()
     supply: Supply = Supply()
     production: Production = Production()
     quality: Quality = Quality()

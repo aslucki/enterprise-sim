@@ -46,7 +46,7 @@ class Client:
             raise ErpError(f"{method} {url}: {response.status_code} {_reason(response)}")
         return response.json()
 
-    def call(self, method: str, **params):
+    def call(self, method: str, /, **params):
         return self._request("POST", f"/api/method/{method}", json=params).get("message")
 
     def get(self, doctype: str, name: str) -> dict | None:

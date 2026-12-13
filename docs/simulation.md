@@ -8,7 +8,9 @@ ERPNext records each event as it occurs, and the same events are written to a lo
 
 | When | Event | Rule |
 |---|---|---|
-| Once a week | Each customer orders each of its products | Average demand ±15%; the OEM on Monday morning |
+| Once a week | Each customer orders each of its contracted products | Average demand ±15%; the OEM on Monday morning |
+| Any working day | A B2B customer asks for a quotation | Answered within days; won or lost a few weeks later |
+| Once a year, February to April | Contracted customers ask for a lower price | Part of it is granted; what is refused costs volume |
 | Every working day, early | Production planning | Keep OEM and own products in stock (4 and 10 days of demand); build B2B to order; one work order is at most a day of line time |
 | Between work orders | Preventive maintenance | Each station is serviced after its interval of running hours |
 | During shifts | Lines work | OEM orders first, then B2B by due date, then stock; a work order starts only when all its parts are in stock |
@@ -24,8 +26,28 @@ ERPNext records each event as it occurs, and the same events are written to a lo
 | The 20th | Corporate income tax | 19% of the year's profit so far, less earlier advances; taxable profit is taken to equal accounting profit |
 | The 25th | VAT | Last month's output less input VAT is declared and paid; an excess of input VAT carries over |
 
+## Quotations and prices
+
+Part of each B2B customer's needs (30%) is not contracted. The customer asks for a quotation, and takes it or not
+depending on four things: the price against what competitors charge, a lead time later than wanted because the line
+is loaded, the company's recent delivery record with that customer, and how long the answer took. At the market
+price, on the wanted date, about one quotation in three is won, which adds up to the demand the company is sized for.
+A lost quotation names the reason and the competitor who got it.
+
+Competitors' prices move around the list prices from month to month. They also move what distributors buy of the own
+products. In spring the OEM and B2B customers ask for a price reduction. The company grants a share of it, and part
+of the volume it refuses to reduce goes elsewhere.
+
+All the figures behind this are invented. The rules to experiment with are the quoted price, the time to quote and
+the share of a reduction that is granted:
+
+```bash
+uv run opslab compare baseline quote-higher hold-prices
+```
+
 ## What ERPNext holds
 
+Opportunities and quotations, lost ones with their reason and competitor, and contract prices after a review.
 Orders, deliveries, receipts, invoices, payments and journal entries; work orders with job cards; a Quality
 Inspection for every part received and every finished work order; Non Conformance reports; customer complaints as
 Issues; breakdowns and preventive maintenance of stations as Downtime Entries. ERPNext stamps some fields of
@@ -42,6 +64,8 @@ A file in [scenarios/](../scenarios/) says what goes wrong and which rules the c
 | `motor-crisis` | Baseline, plus the only motor supplier delivers nothing in September and October |
 | `motor-crisis-buffered` | The same crisis with six weeks of safety stock for parts instead of two |
 | `no-corrective-actions` | Baseline, with nobody looking for the causes of defects |
+| `quote-higher` | Baseline, quoting 5% above the list price |
+| `hold-prices` | Baseline, refusing every yearly price reduction |
 | `l2-no-jams` | Baseline, with the gear motor line free of uneven times and jams: what they cost over a year |
 
 Disruptions available: causes of defects that last (above), late supplier deliveries (as often as each supplier's
@@ -101,7 +125,7 @@ out the start-up months:
 uv run opslab compare calm baseline motor-crisis motor-crisis-buffered
 ```
 
-On time (by customer segment), days late, revenue, penalties, operating profit, cash, month-end stock, late
+On time (by customer segment), days late, revenue, prices against list, quotations sent and won, penalties, operating profit, cash, month-end stock, late
 supplier deliveries, rejected parts, nonconformities, complaints and their cost, breakdown and maintenance hours, hours lines waited for parts, and scrap. They are computed from the event
 log at constant EUR: operating profit leaves out exchange differences, and ERPNext's books remain the accounting
 record. The same seed gives every scenario the same customers, so differences come from what was changed.
@@ -140,6 +164,8 @@ happened, and Sales and Purchase Orders carry only a date.
 ## Not modelled yet
 
 - Short deliveries, goods returned by customers, changes to orders already placed.
+- New customers and prospects, tenders for new OEM parts, and the engineering time a quotation takes.
+- The OEM's forecast beyond the week it orders.
 - Rework and acceptance by concession; extra inspection cost; blocking suspect stock after a complaint.
 - The engineers' time and the price of a corrective action; preventive actions.
 - Overtime, expediting, second suppliers: the company cannot yet react beyond its planning rules.

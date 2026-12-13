@@ -14,6 +14,7 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
     """Measures over the days `since` to `until`. Events are the world's Event objects."""
     since = since or START
     segment = {c.id: c.segment for c in enterprise.customers}
+    listed = {p.id: p.price for p in enterprise.products}
     due: dict[str, tuple[str, date]] = {}
     shipped: dict[str, date] = {}
     total = dict.fromkeys(
@@ -33,7 +34,7 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
             "breakdown_hours",
             "maintenance_hours",
         ]
-        + ["waiting_hours", "late_deliveries", "cash"],
+        + ["waiting_hours", "late_deliveries", "cash", "quotations", "won", "lost", "list_value"],
         0.0,
     )
     stock, days_late = [], []
@@ -47,10 +48,17 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
                 total["cash"] += data["cash_eur"]
             case "sales order received":
                 due[event.case] = (segment[data["customer"]], data["due"])
+                if inside and "quotation" in data:
+                    total["won"] += 1
+            case "quotation sent" if inside:
+                total["quotations"] += 1
+            case "quotation lost" if inside:
+                total["lost"] += 1
             case "goods shipped":
                 shipped[event.case] = day
                 if inside:
                     total["revenue"] += data["value"]
+                    total["list_value"] += data["qty"] * listed[data["product"]]
                     total["materials"] += data["material_cost"]
                     if data["days_late"]:
                         days_late.append(data["days_late"])
@@ -92,6 +100,9 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
                 stock.append(data["stock_eur"])
 
     result = dict(total)
+    decided = total["won"] + total["lost"]
+    result["win_rate"] = total["won"] / decided if decided else float("nan")
+    result["price_level"] = total["revenue"] / total["list_value"] if total["list_value"] else float("nan")
     for name in SEGMENTS:
         wanted = [(case, d) for case, (s, d) in due.items() if s == name and since <= d <= until]
         on_time = sum(case in shipped and shipped[case] <= d for case, d in wanted)
@@ -113,6 +124,9 @@ ROWS = [
     ("on_time_own", "Own-product orders on time", "{:.0%}"),
     ("days_late", "Days late, when late", "{:.1f}"),
     ("revenue", "Revenue, EUR M", "{:.2f}"),
+    ("price_level", "Prices against list", "{:.1%}"),
+    ("quotations", "Quotations sent", "{:.0f}"),
+    ("win_rate", "Quotations won", "{:.0%}"),
     ("penalties", "Late penalties, EUR k", "{:.0f}"),
     ("profit", "Operating profit, EUR M", "{:.2f}"),
     ("net_profit", "Profit after 19% CIT, EUR M", "{:.2f}"),

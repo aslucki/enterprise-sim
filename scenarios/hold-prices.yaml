@@ -1,0 +1,4 @@
+# Baseline, refusing every yearly price reduction: customers move part of their volume elsewhere.
+extends: baseline
+policy:
+  price_concession: 0

@@ -29,6 +29,8 @@ EU = {"CZ", "DE", "IT", "LT", "NL", "PL", "SE", "SK"}
 UNITS = {"pcs": "Nos", "kg": "Kg"}
 PROCEDURES = ("Incoming inspection", "Final inspection")
 
+LOST_REASONS = ("Price", "Lead time", "Delivery record", "Slow quotation", "Competitor preferred")
+
 
 def station_name(station) -> str:
     return f"{station.id} {station.name}"
@@ -62,6 +64,7 @@ class Loader:
             self.warehouses,
             self.suppliers,
             self.customers,
+            self.market,
             self.items,
             self.lines,
             self.boms,
@@ -131,7 +134,9 @@ class Loader:
         for name, selling in ((self.sales_prices, 1), (self.purchase_prices, 0)):
             values = {"price_list_name": name, "currency": self.currency, "selling": selling, "buying": 1 - selling}
             self.erp.ensure("Price List", name, values | {"enabled": 1})
-        self.erp.ensure("Selling Settings", "Selling Settings", {"selling_price_list": self.sales_prices})
+        # Orders from quotations are booked with past dates, long after the quotation has lapsed by the clock.
+        selling = {"selling_price_list": self.sales_prices, "allow_sales_order_creation_for_expired_quotation": 1}
+        self.erp.ensure("Selling Settings", "Selling Settings", selling)
         self.erp.ensure("Buying Settings", "Buying Settings", {"buying_price_list": self.purchase_prices})
         # The simulation decides when lines work, so ERPNext must not plan capacity itself.
         manufacturing = {"enable_operations_and_job_cards": 1, "disable_capacity_planning": 1}
@@ -272,6 +277,12 @@ class Loader:
     def customers(self) -> None:
         for customer in self.enterprise.customers:
             self._party("Customer", customer, "201", {"default_price_list": self.sales_prices})
+
+    def market(self) -> None:
+        for competitor in self.enterprise.competitors:
+            self.erp.ensure("Competitor", competitor.name, {"competitor_name": competitor.name})
+        for reason in LOST_REASONS:
+            self.erp.ensure("Quotation Lost Reason", reason, {"order_lost_reason": reason})
 
     def _price(self, item: str, price_list: str, rate: float) -> None:
         found = self.erp.list("Item Price", {"item_code": item, "price_list": price_list})

@@ -129,6 +129,12 @@ class Customer(Record):
     demand: dict[str, int]
 
 
+class Competitor(Record):
+    id: str
+    name: str
+    products: list[str]
+
+
 class Account(Record):
     number: str = Field(pattern=r"^[0-8]\d\d$")
     name: str
@@ -158,6 +164,7 @@ class Enterprise(Record):
     suppliers: list[Supplier]
     parts: list[Part]
     customers: list[Customer]
+    competitors: list[Competitor]
     accounts: list[Account]
     account_defaults: dict[str, str]
 
@@ -181,6 +188,12 @@ class Enterprise(Record):
         for customer in self.customers:
             if unknown := customer.demand.keys() - products.keys():
                 raise ValueError(f"customer {customer.id}: unknown products {sorted(unknown)}")
+        _index(self.competitors, "competitor")
+        for competitor in self.competitors:
+            if unknown := set(competitor.products) - products.keys():
+                raise ValueError(f"competitor {competitor.id}: unknown products {sorted(unknown)}")
+        if unmatched := products.keys() - {p for c in self.competitors for p in c.products}:
+            raise ValueError(f"no competitor for products {sorted(unmatched)}")
         numbers = {a.number for a in self.accounts}
         if len(numbers) != len(self.accounts):
             raise ValueError("duplicate account number")

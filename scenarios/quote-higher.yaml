@@ -1,0 +1,4 @@
+# Baseline, quoting 5% above the list price: more margin on each order, fewer orders.
+extends: baseline
+policy:
+  quote_price: 1.05

@@ -10,7 +10,7 @@ import simpy
 
 from opslab import economics, measure, rates
 from opslab.profile import Enterprise, Line, Station
-from opslab.sim import policy, problems
+from opslab.sim import policy, problems, sales
 from opslab.sim.calendar import is_working_day, months, schedule, working_day_from
 from opslab.sim.handover import Handover
 from opslab.sim.scenario import Scenario
@@ -39,6 +39,7 @@ class SalesOrder:
     product: str
     qty: int
     due: date
+    price: float
     shipped: datetime | None = None
     penalised: bool = False
 
@@ -60,7 +61,17 @@ class World:
         # Separate streams, so that changing one thing in an experiment does not reshuffle all the other chances.
         self.chance = {
             name: random.Random(f"{seed}-{name}")
-            for name in ["timing", "demand", "supply", "payments", "quality", "complaints", "actions"]
+            for name in [
+                "timing",
+                "demand",
+                "enquiries",
+                "reviews",
+                "supply",
+                "payments",
+                "quality",
+                "complaints",
+                "actions",
+            ]
         } | {line.id: random.Random(f"{seed}-{line.id}") for line in enterprise.lines}
         self.emit_event = emit
         self.env = simpy.Environment()
@@ -124,6 +135,13 @@ class World:
         }  # fmt: skip
         self.engineers = simpy.PriorityResource(self.env, self.scenario.policy.quality_engineers)
         self.investigated: set[str] = set()  # lines and suppliers with a corrective action asked for and not closed
+        # Contract prices and volumes change at the yearly price reviews.
+        self.prices = {(c.id, p): self.products[p].price for c in self.customers.values() for p in c.demand}
+        self.volume = dict.fromkeys(self.prices, 1.0)
+        self.market = {
+            p: sales.market_prices(seed, p, self.scenario.sales.competitor_drift, START) for p in self.products
+        }
+        self.record: dict[str, deque] = {c: deque(maxlen=20) for c in self.customers}  # recent orders on time
         self.claims_due = 0.0
         self.sales_orders: list[SalesOrder] = []
         self.queue: list[WorkOrder] = []
@@ -172,6 +190,8 @@ class World:
         self.emit("opening balances", "OPEN", "finance", cash_eur=OPENING_CASH, parts=dict(self.part_stock),
                   finished={p: q for p, q in self.finished.items() if q}, stock_eur=self.stock_value())  # fmt: skip
         self.env.process(self.demand())
+        self.env.process(self.enquiries())
+        self.env.process(self.price_reviews())
         self.env.process(self.daily(5, self.plan_production))
         # Weekly purchasing; 0 is Monday.
         self.env.process(self.daily(9, self.purchase, weekday=0))
@@ -196,13 +216,20 @@ class World:
             week = []
             for customer in self.customers.values():
                 for product, annual in customer.demand.items():
+                    # What the customer buys under contract; the rest of B2B demand has to be quoted for.
+                    share = self.volume[customer.id, product]
+                    if customer.segment == "b2b":
+                        share *= 1 - self.scenario.sales.quoted_share
+                    elif customer.segment == "own":
+                        theirs = self.market[product][monday.year, monday.month]
+                        share *= math.exp(self.scenario.sales.own_price_elasticity * (theirs - 1))
                     oem = customer.segment == "oem"
                     step = 100 if oem else 10
                     factor = chance.uniform(1 - pattern.spread, 1 + pattern.spread) * pattern.season[monday.month - 1]
                     rush = oem and chance.random() < pattern.rush_probability
                     if rush:
                         factor *= 1 + pattern.rush_extra
-                    qty = max(step, round(annual / 52 * factor / step) * step)
+                    qty = max(step, round(annual * share / 52 * factor / step) * step)
                     day = working_day_from(monday + timedelta(days=0 if oem else chance.randrange(5)))
                     hour = 7 if oem else chance.randrange(8, 16)
                     lead = pattern.rush_lead_days if rush else customer.lead_time_days
@@ -213,11 +240,116 @@ class World:
             monday += timedelta(days=7)
             yield self.until(datetime.combine(monday, time()))
 
-    def take_order(self, customer: str, product: str, qty: int, lead_days: int) -> None:
+    def take_order(
+        self, customer: str, product: str, qty: int, lead_days: int, price: float = 0.0, quotation: str = ""
+    ) -> None:
         due = working_day_from(self.now.date() + timedelta(days=lead_days))
-        order = SalesOrder(self.next_id("SO"), customer, product, qty, due)
+        price = price or self.prices[customer, product]
+        order = SalesOrder(self.next_id("SO"), customer, product, qty, due, price)
         self.sales_orders.append(order)
-        self.emit("sales order received", order.id, "sales", customer=customer, product=product, qty=qty, due=due)
+        data = {"customer": customer, "product": product, "qty": qty, "due": due, "price": price}
+        if quotation:
+            data["quotation"] = quotation
+        self.emit("sales order received", order.id, "sales", **data)
+
+    def enquiries(self):
+        """B2B customers ask for quotations for the part of their needs they have not contracted."""
+        chance, rules = self.chance["enquiries"], self.scenario.sales
+        wanted = [
+            (c, p, annual) for c in self.customers.values() if c.segment == "b2b" for p, annual in c.demand.items()
+        ]
+        if not rules.quoted_share:
+            return
+        for year, month, following in months(START):
+            coming = []
+            first = date(year, month, 1)
+            for customer, product, annual in wanted:
+                # On average, winning at the usual rate makes up the quoted share of the demand.
+                size = annual * rules.quoted_share / (12 * rules.enquiries_per_month * sales.BASE_WIN_RATE)
+                count = int(rules.enquiries_per_month + chance.random())
+                for _ in range(count):
+                    day = working_day_from(first + timedelta(days=chance.randrange((following - first).days)))
+                    moment = self.moment(day, chance.randrange(8, 16), stream="enquiries")
+                    qty = max(10, round(size * self.scenario.demand.season[month - 1] * chance.uniform(0.6, 1.4), -1))
+                    # Everything the outcome depends on is drawn now, so that rules meet the same luck.
+                    luck = chance.random(), chance.random(), chance.randint(5, 20)
+                    coming.append((moment, customer.id, product, int(qty), luck))
+            for moment, customer, product, qty, luck in sorted(coming):
+                if moment >= self.now:
+                    yield self.until(moment)
+                    self.enquiry(customer, product, qty, *luck)
+            yield self.until(datetime.combine(following, time()))
+
+    def enquiry(self, customer: str, product: str, qty: int, speed: float, luck: float, deciding: int) -> None:
+        case = self.next_id("QT")
+        wanted = self.customers[customer].lead_time_days
+        self.emit("enquiry received", case, "sales", customer=customer, product=product, qty=qty, wanted_days=wanted)
+        first, last = self.scenario.policy.quote_days
+        days = first + int(speed * (last - first + 1))
+        sent = self.moment(_working_days_after(self.now.date(), days), 14, stream="enquiries")
+
+        def send():
+            price = round(self.products[product].price * self.scenario.policy.quote_price, 2)
+            offered = max(wanted, math.ceil(self.backlog_days(self.products[product].line)))
+            self.emit("quotation sent", case, "sales", customer=customer, product=product, qty=qty, price=price,
+                      lead_days=offered)  # fmt: skip
+            answer = self.moment(working_day_from(self.now.date() + timedelta(days=deciding)), 11, stream="enquiries")
+            self.later(answer, lambda: decide(price, offered))
+
+        def decide(price: float, offered: int):
+            theirs = self.products[product].price * self.market[product][self.now.year, self.now.month]
+            record = self.record[customer]
+            factors = sales.chances(
+                price / theirs, offered - wanted, sum(record) / len(record) if record else 1.0, days
+            )
+            reason = sales.outcome(factors, luck)
+            if not reason:
+                self.take_order(customer, product, qty, offered, price, quotation=case)
+                return
+            rivals = [c.name for c in self.enterprise.competitors if product in c.products]
+            self.emit("quotation lost", case, "sales", customer=customer, product=product, qty=qty, reason=reason,
+                      competitor=rivals[int(luck * 997) % len(rivals)])  # fmt: skip
+
+        self.later(sent, send)
+
+    def backlog_days(self, line_id: str) -> float:
+        """Days of work waiting for a line: what a new order would queue behind."""
+        line = self.lines[line_id]
+        seconds = sum(w.qty * self.products[w.product].cycle_time for w in self.queue
+                      if self.products[w.product].line == line_id)  # fmt: skip
+        return seconds / 3600 / line.oee / (line.shifts * self.enterprise.company.hours_per_shift)
+
+    def price_reviews(self):
+        """Once a year, in spring, contracted customers ask for a lower price."""
+        chance, rules = self.chance["reviews"], self.scenario.sales
+        asked = []
+        for customer in self.customers.values():
+            if customer.segment not in rules.price_reduction:
+                continue
+            for product in customer.demand:
+                day = date(START.year, 2, 1) + timedelta(days=chance.randrange(90))
+                reduction = round(chance.uniform(*rules.price_reduction[customer.segment]), 3)
+                moment = self.moment(working_day_from(day), 10, stream="reviews")
+                asked.append((moment, customer.id, product, reduction, chance.randint(14, 40)))
+        for moment, customer, product, reduction, talks in sorted(asked):
+            yield self.until(moment)
+            self.price_review(customer, product, reduction, talks)
+
+    def price_review(self, customer: str, product: str, reduction: float, talks: int) -> None:
+        case = self.next_id("PR")
+        self.emit("price review requested", case, "sales", customer=customer, product=product, reduction=reduction)
+
+        def agree():
+            granted = reduction * self.scenario.policy.price_concession
+            kept = max(0.0, 1 - self.scenario.sales.volume_sensitivity * (reduction - granted))
+            price = round(self.prices[customer, product] * (1 - granted), 2)
+            self.prices[customer, product] = price
+            self.volume[customer, product] *= kept
+            self.emit("price agreed", case, "sales", customer=customer, product=product, price=price,
+                      volume_share=round(kept, 3))  # fmt: skip
+
+        answer = working_day_from(self.now.date() + timedelta(days=talks))
+        self.later(self.moment(answer, 15, stream="reviews"), agree)
 
     def open_orders(self) -> list[SalesOrder]:
         return [o for o in self.sales_orders if not o.shipped]
@@ -515,7 +647,7 @@ class World:
         received = working_day_from(self.now.date() + timedelta(days=chance.randint(3, 25)))
         closed = working_day_from(received + timedelta(days=chance.randint(7, 30)))
         cost = self.scenario.penalties.claim.get(self.customers[order.customer].segment, 0.0)
-        cost += max(1, round(bad)) * self.products[order.product].price
+        cost += max(1, round(bad)) * order.price
 
         def close():
             self.claims_due += cost
@@ -635,7 +767,8 @@ class World:
             taken = _take(self.finished_lots[order.product], order.qty)
             order.shipped = self.now
             late = max(0, (self.now.date() - order.due).days)
-            value = order.qty * self.products[order.product].price
+            self.record[order.customer].append(not late)
+            value = order.qty * order.price
             cost = order.qty * economics.material_cost(self.enterprise, self.products[order.product])
             self.emit("goods shipped", order.id, "logistics", customer=order.customer, product=order.product,
                       qty=order.qty, due=order.due, days_late=late, value=value, material_cost=cost,
@@ -649,12 +782,12 @@ class World:
     def _penalise(self, order: SalesOrder, days_late: int) -> None:
         rules = self.scenario.penalties
         if days_late and self.customers[order.customer].segment == "oem" and rules.oem_per_day:
-            value = order.qty * self.products[order.product].price
+            value = order.qty * order.price
             self.penalties_due += value * min(rules.oem_cap, rules.oem_per_day * days_late)
 
     def invoice(self, order: SalesOrder) -> None:
         customer = self.customers[order.customer]
-        value = order.qty * self.products[order.product].price
+        value = order.qty * order.price
         payable = value * (1 + DOMESTIC_VAT if customer.country == "PL" else 1)
         self.emit("sales invoice issued", order.id, "finance", customer=customer.id, amount=payable)
         self.output_vat[self.now.year, self.now.month] += payable - value
@@ -742,6 +875,12 @@ class World:
             ]:
                 moment = self.moment(working_day_from(following.replace(day=day)), 10)
                 self.later(moment, lambda a=activity, c=case, v=amount: self.emit(a, c, "finance", amount=v))
+
+
+def _working_days_after(day: date, count: int) -> date:
+    for _ in range(count):
+        day = working_day_from(day + timedelta(days=1))
+    return day
 
 
 def _take(lots: deque, qty: float) -> list[tuple[str, float, float]]:

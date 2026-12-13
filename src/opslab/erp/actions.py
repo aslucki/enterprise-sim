@@ -7,15 +7,18 @@ from datetime import date, datetime, timedelta
 
 from opslab import economics, rates
 from opslab.erp.client import Client
-from opslab.erp.load import ABBR, UNITS, tax_category
+from opslab.erp.load import ABBR, UNITS, station_name, tax_category
 from opslab.profile import Enterprise
 from opslab.sim.taxes import CIT_RATE
 
 SELLING = "erpnext.selling.doctype.sales_order.sales_order"
 BUYING = "erpnext.buying.doctype.purchase_order.purchase_order"
+RECEIVING = "erpnext.stock.doctype.purchase_receipt.purchase_receipt"
 STORES = f"Stores - {ABBR}"
 WIP = f"Work In Progress - {ABBR}"
 FINISHED = f"Finished Goods - {ABBR}"
+REJECTED = f"Rejected - {ABBR}"
+INSPECTOR = "Administrator"
 
 
 def _month(year: int, month: int) -> tuple[date, date]:
@@ -40,6 +43,8 @@ class Books:
         self.customers = {c.id: c for c in enterprise.customers}
         self.cost_centres = {line.id: f"{line.id} {line.name} - {ABBR}" for line in enterprise.lines}
         self.main_cost_centre = f"Main - {ABBR}"
+        self.stations = {s.id: station_name(s) for line in enterprise.lines for s in line.stations}
+        self._technicians: list[str] = []
         rows = client.list("Account", {"company": self.company}, ("name", "account_number"))
         self.accounts = {r["account_number"]: r["name"] for r in rows}
         self._templates: dict[str, dict] = {}
@@ -49,6 +54,12 @@ class Books:
 
     def _submit(self, doctype: str, values: dict) -> dict:
         return self.erp.insert(doctype, values | {"docstatus": 1})
+
+    def _place(self, doctype: str, values: dict) -> str:
+        """Save, then submit. ERPNext leaves the status of an order inserted as submitted at Draft."""
+        name = self.erp.insert(doctype, values)["name"]
+        self.erp.update(doctype, name, {"docstatus": 1})
+        return name
 
     def _taxes(self, kind: str, country: str) -> dict:
         """ERPNext applies tax rules in its forms, not to documents created through the API."""
@@ -114,7 +125,7 @@ class Books:
             "items": [{"item_code": product, "qty": qty, "rate": self.products[product].price, "warehouse": FINISHED}],
             **self._taxes("Sales", self.customers[customer].country),
         }
-        return self._submit("Sales Order", values)["name"]
+        return self._place("Sales Order", values)
 
     def deliver(self, sales_order: str, product: str, at: datetime) -> str:
         doc = self._map(f"{SELLING}.make_delivery_note", sales_order, at)
@@ -160,19 +171,35 @@ class Books:
             "items": items,
             **self._taxes("Purchase", party.country),
         }
-        return self._submit("Purchase Order", values)["name"]
+        return self._place("Purchase Order", values)
 
-    def receive(self, purchase_order: str, at: datetime) -> str:
+    def receive(self, purchase_order: str, rejected: dict[str, float], at: datetime) -> list[str]:
+        """Receipt and the incoming inspection of each part on it. Refused units go to their own warehouse."""
         doc = self._map(f"{BUYING}.make_purchase_receipt", purchase_order, at)
-        return self._submit("Purchase Receipt", doc)["name"]
+        for row in doc["items"]:
+            if refused := rejected.get(row["item_code"]):
+                row.update(received_qty=row["qty"], rejected_qty=refused, rejected_warehouse=REJECTED)
+                row["qty"] -= refused
+                row["stock_qty"] = row["qty"]
+        receipt = self._submit("Purchase Receipt", doc)["name"]
+        inspections = [
+            self.inspect("Incoming", "Purchase Receipt", receipt, row["item_code"], at, row["item_code"] in rejected)
+            for row in doc["items"]
+        ]
+        return [receipt, *inspections]
 
-    def purchase_invoice(self, purchase_order: str, supplier: str, at: datetime) -> str:
-        doc = self._map(f"{BUYING}.make_purchase_invoice", purchase_order, at)
+    def purchase_invoice(self, receipt: str, supplier: str, at: datetime) -> str:
+        """Made from the receipt, so that only accepted units are billed."""
+        doc = self._map(f"{RECEIVING}.make_purchase_invoice", receipt, at)
         day = at.date()
-        doc.update(bill_no=f"{supplier}-{purchase_order}", bill_date=day.isoformat())
+        doc.update(bill_no=f"{supplier}-{receipt}", bill_date=day.isoformat())
         doc["due_date"] = (day + timedelta(days=self.suppliers[supplier].payment_days)).isoformat()
         doc.pop("payment_schedule", None)
         return self._submit("Purchase Invoice", doc)["name"]
+
+    def close_order(self, purchase_order: str) -> None:
+        """Refused units will never be billed, so the order would wait for that invoice for ever."""
+        self.erp.call(f"{BUYING}.update_status", status="Closed", name=purchase_order)
 
     # Money
 
@@ -298,6 +325,75 @@ class Books:
         """Pay whatever the settlement account owes; an excess of input VAT is netted there by itself."""
         owed = round(-self.balances().get("225", 0), 2)
         return self._pay_in_pln({"225": owed}, day, "VAT payment") if owed > 0 else []
+
+    # Quality and maintenance
+
+    def inspect(self, kind: str, doctype: str, name: str, item: str, at: datetime, refused: bool) -> str:
+        values = {
+            "company": self.company,
+            "report_date": at.date().isoformat(),
+            "inspection_type": kind,
+            "reference_type": doctype,
+            "reference_name": name,
+            "item_code": item,
+            "sample_size": 80,
+            "inspected_by": INSPECTOR,
+            "manual_inspection": 1,
+            "status": "Rejected" if refused else "Accepted",
+        }
+        return self._submit("Quality Inspection", values)["name"]
+
+    def return_rejected(self, item: str, qty: float, at: datetime) -> str:
+        values = {
+            "company": self.company,
+            "stock_entry_type": "Material Issue",
+            **_posted(at),
+            "remarks": "Rejected parts returned to the supplier",
+            "items": [{"item_code": item, "qty": qty, "s_warehouse": REJECTED, "allow_zero_valuation_rate": 1}],
+        }
+        return self._submit("Stock Entry", values)["name"]
+
+    def open_nonconformity(self, source: str, reference: str, item: str, qty: int, at: datetime) -> str:
+        values = {
+            "subject": f"{at:%Y-%m-%d} {source}: {qty} x {item} ({reference})",
+            "procedure": source.capitalize(),
+            "status": "Open",
+            "details": f"Found {at:%Y-%m-%d %H:%M} at {source}. {qty} units of {item}.",
+        }
+        return self.erp.insert("Non Conformance", values)["name"]
+
+    def close_nonconformity(self, name: str, cause: str, at: datetime) -> None:
+        values = {"status": "Resolved", "corrective_action": f"Closed {at:%Y-%m-%d}. Cause: {cause}."}
+        self.erp.update("Non Conformance", name, values)
+
+    def open_complaint(self, customer: str, product: str, defective: int, sales_order: str, at: datetime) -> str:
+        values = {
+            "company": self.company,
+            "subject": f"{defective} defective {product} in order {sales_order}",
+            "customer": self.customers[customer].name,
+            "opening_date": at.date().isoformat(),
+            "opening_time": f"{at:%H:%M:%S}",
+            "status": "Open",
+        }
+        return self.erp.insert("Issue", values)["name"]
+
+    def close_complaint(self, name: str, cause: str, cost: float, at: datetime) -> None:
+        details = f"Closed {at:%Y-%m-%d}. Cause: {cause}. Cost {cost:.0f} {self.currency}."
+        self.erp.update("Issue", name, {"status": "Closed", "resolution_details": details})
+
+    def downtime(self, station: str, since: datetime, until: datetime, planned: bool, case: str) -> str:
+        if not self._technicians:
+            self._technicians = sorted(row["name"] for row in self.erp.list("Employee", {"company": self.company}))
+        values = {
+            "company": self.company,
+            "workstation": self.stations[station],
+            "operator": self._technicians[int(case.split("-")[1]) % len(self._technicians)],
+            "from_time": f"{since:%Y-%m-%d %H:%M:%S}",
+            "to_time": f"{until:%Y-%m-%d %H:%M:%S}",
+            "stop_reason": "Other" if planned else "Machine malfunction",
+            "remarks": f"{case} {'preventive maintenance' if planned else 'breakdown repair'}",
+        }
+        return self.erp.insert("Downtime Entry", values)["name"]
 
     # Production
 

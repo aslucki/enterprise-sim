@@ -3,6 +3,7 @@
 "System" is where the authoritative record is meant to live. ERP is the business system, MES the shop-floor
 system; the products filling these roles are not final. Measures marked in **bold** are the ones experiments
 will be compared on.
+There is no MES yet: until there is one, inspections, nonconformities and downtime are recorded in the ERP.
 
 ## 1. Order to delivery
 

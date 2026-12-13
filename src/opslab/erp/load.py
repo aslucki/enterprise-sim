@@ -27,6 +27,11 @@ COUNTRIES = {
 }
 EU = {"CZ", "DE", "IT", "LT", "NL", "PL", "SE", "SK"}
 UNITS = {"pcs": "Nos", "kg": "Kg"}
+PROCEDURES = ("Incoming inspection", "Final inspection")
+
+
+def station_name(station) -> str:
+    return f"{station.id} {station.name}"
 
 
 def tax_category(country: str) -> str:
@@ -60,6 +65,7 @@ class Loader:
             self.items,
             self.lines,
             self.boms,
+            self.quality_and_maintenance,
         ):
             self.log(step.__name__.replace("_", " "))
             step()
@@ -130,6 +136,11 @@ class Loader:
         # The simulation decides when lines work, so ERPNext must not plan capacity itself.
         manufacturing = {"enable_operations_and_job_cards": 1, "disable_capacity_planning": 1}
         self.erp.ensure("Manufacturing Settings", "Manufacturing Settings", manufacturing)
+        # Goods are inspected as they come, and what inspection refuses is not paid for.
+        stock = {"allow_to_make_quality_inspection_after_purchase_or_delivery": 1,
+                 "action_if_quality_inspection_is_rejected": "Warn"}  # fmt: skip
+        self.erp.ensure("Stock Settings", "Stock Settings", stock)
+        self.erp.ensure("Buying Settings", "Buying Settings", {"bill_for_rejected_quantity_in_purchase_invoice": 0})
 
     def exchange_rates(self) -> None:
         # Only the rates we load may be used: no online provider, and no falling back to an older date.
@@ -199,6 +210,31 @@ class Loader:
         accounts = {"Stores": "310", "Work In Progress": "601", "Finished Goods": "600", "Goods In Transit": "310"}
         for warehouse, number in accounts.items():
             self.erp.ensure("Warehouse", f"{warehouse} - {ABBR}", {"account": self.accounts[number]})
+
+    def quality_and_maintenance(self) -> None:
+        rejected = {"warehouse_name": "Rejected", "company": self.company, "account": self.accounts["310"]}
+        self.erp.ensure("Warehouse", f"Rejected - {ABBR}", rejected)
+        for name in PROCEDURES:
+            self.erp.ensure("Quality Procedure", name, {"quality_procedure_name": name})
+        for line in self.enterprise.lines:
+            for station in line.stations:
+                values = {"workstation_name": station_name(station), "production_capacity": 1}
+                self.erp.ensure("Workstation", station_name(station), values)
+        for department in self.enterprise.departments:
+            for name in department.technicians:
+                if not self.erp.list("Employee", {"employee_name": name}):
+                    first, last = name.split(" ", 1)
+                    self.erp.insert(
+                        "Employee",
+                        {
+                            "first_name": first,
+                            "last_name": last,
+                            "company": self.company,
+                            "gender": "Prefer not to say",
+                            "date_of_birth": "1990-01-01",
+                            "date_of_joining": "2020-01-01",
+                        },
+                    )
 
     def _payment_terms(self, days: int) -> str:
         name = f"Net {days}"

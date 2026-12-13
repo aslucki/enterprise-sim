@@ -5,7 +5,7 @@ production and the business environment interact, and what AI changes when added
 suppliers, products and figures are invented and describe no real business.
 
 **Status:** the company and its processes are defined and its master data loads into a local ERPNext. The company runs in simulated time,
-from customer orders to payments, with disruptions and scenario comparison.
+from customer orders to payments, with quality, maintenance, disruptions and scenario comparison.
 
 ## Try it
 
@@ -37,7 +37,7 @@ uv run opslab load-erp
 ```
 
 This creates the company, chart of accounts, VAT rules, exchange rates, suppliers, customers, items, bills of
-materials and production lines. It can be run again after changing [enterprise/](enterprise/): records are updated,
+materials, production lines and their stations. It can be run again after changing [enterprise/](enterprise/): records are updated,
 not duplicated, and records removed from the files are left in place. To start over, `docker compose down -v`,
 `up -d` and load again.
 

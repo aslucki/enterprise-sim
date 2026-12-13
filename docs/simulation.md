@@ -23,6 +23,13 @@ ERPNext records each event as it occurs, and the same events are written to a lo
 | The 20th | Corporate income tax | 19% of the year's profit so far, less earlier advances; taxable profit is taken to equal accounting profit |
 | The 25th | VAT | Last month's output less input VAT is declared and paid; an excess of input VAT carries over |
 
+## What ERPNext holds
+
+Orders, deliveries, receipts, invoices, payments and journal entries; work orders with job cards; a Quality
+Inspection for every part received and every finished work order; Non Conformance reports; customer complaints as
+Issues; breakdowns and preventive maintenance of stations as Downtime Entries. ERPNext stamps some fields of
+quality records with the computer's clock (creation, resolution times): use the event log for durations.
+
 ## Scenarios
 
 A file in [scenarios/](../scenarios/) says what goes wrong and which rules the company follows.

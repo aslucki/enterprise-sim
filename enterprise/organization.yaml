@@ -36,6 +36,8 @@ departments:
     headcount: 12
     annual_cost: 39_000
     roles: [maintenance manager, mechanical technician, electrical technician]
+    # Invented people; downtime records need a name.
+    technicians: [Marek Zielinski, Piotr Lewandowski, Ewa Kaminska]
   - id: engineering
     name: Product development
     headcount: 10

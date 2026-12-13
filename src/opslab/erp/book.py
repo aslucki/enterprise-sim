@@ -1,7 +1,7 @@
 """Record each simulation event in ERPNext as it happens."""
 
 from opslab.erp.actions import Books
-from opslab.sim.world import Event
+from opslab.sim.world import NCR_SCRAP_SHARE, Event
 
 
 class Booker:
@@ -11,6 +11,8 @@ class Booker:
         self.purchases: dict[str, dict] = {}
         self.work: dict[str, str] = {}
         self.costs: dict[str, str] = {}
+        self.reports: dict[str, str] = {}  # nonconformities
+        self.complaints: dict[str, str] = {}
 
     def __call__(self, event: Event) -> list[str]:
         """Book the event and return the names of the documents created."""
@@ -30,12 +32,18 @@ class Booker:
                 self.sales[case]["invoice"] = first
             case "purchase order sent":
                 self.purchases[case] = {"order": first}
+            case "goods received":
+                self.purchases[case] |= {"receipt": first, "short": bool(event.data["rejected"])}
             case "supplier invoice booked":
                 self.purchases[case]["invoice"] = first
             case "work order released":
                 self.work[case] = first
             case "monthly costs booked":
                 self.costs[case] = first
+            case "nonconformity opened":
+                self.reports[case] = first
+            case "complaint received":
+                self.complaints[case] = first
 
     def _book(self, event: Event) -> list[str]:
         books, data, at, case = self.books, event.data, event.time, event.case
@@ -56,10 +64,12 @@ class Booker:
             case "purchase order sent":
                 name = books.purchase_order(data["supplier"], data["quantities"], at)
             case "goods received":
-                name = books.receive(self.purchases[case]["order"], at)
+                return books.receive(self.purchases[case]["order"], data["rejected"], at)
             case "supplier invoice booked":
                 purchase = self.purchases[case]
-                name = books.purchase_invoice(purchase["order"], data["supplier"], at)
+                name = books.purchase_invoice(purchase["receipt"], data["supplier"], at)
+                if purchase["short"]:
+                    books.close_order(purchase["order"])
             case "supplier paid":
                 name = books.pay("Purchase Invoice", self.purchases[case]["invoice"], at)
 
@@ -68,7 +78,9 @@ class Booker:
             case "production started":
                 name = books.start(self.work[case], data["qty"], at)
             case "production finished":
-                name = books.finish(self.work[case], data["qty"], data["scrap"], data["segments"], at)
+                stock = books.finish(self.work[case], data["qty"], data["scrap"], data["segments"], at)
+                refused = data["scrap"] > NCR_SCRAP_SHARE * data["qty"]
+                return [stock, books.inspect("In Process", "Stock Entry", stock, data["product"], at, refused)]
 
             case "monthly costs booked":
                 costs = data["costs"]
@@ -92,14 +104,26 @@ class Booker:
             case "vat paid":
                 return books.pay_vat(at.date())
 
+            case "rejected parts returned":
+                name = books.return_rejected(data["item"], data["qty"], at)
+            case "nonconformity opened":
+                name = books.open_nonconformity(data["source"], data["reference"], data["item"], data["qty"], at)
+            case "nonconformity closed":
+                books.close_nonconformity(self.reports[case], data["cause"], at)
+                return []
+            case "complaint received":
+                order = self.sales[data["sales_order"]]["order"]
+                name = books.open_complaint(data["customer"], data["product"], data["defective"], order, at)
+            case "complaint closed":
+                books.close_complaint(self.complaints[case], data["cause"], data["cost"], at)
+                return []
+
+            case "line repaired" | "maintenance finished":
+                planned = event.activity == "maintenance finished"
+                name = books.downtime(data["station"], data["since"], at, planned, case)
+
             # Shop-floor happenings an ERP has no document for; they live in the event log.
-            case (
-                "line broke down"
-                | "line repaired"
-                | "line waited for parts"
-                | "maintenance started"
-                | "maintenance finished"
-            ):
+            case "line broke down" | "line waited for parts" | "maintenance started":
                 return []
             case _:
                 raise ValueError(f"no booking for {event.activity!r}")

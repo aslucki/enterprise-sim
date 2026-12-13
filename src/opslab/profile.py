@@ -58,6 +58,7 @@ class Company(Record):
 class Department(Record):
     id: str
     name: str
+    technicians: list[str] = []
     headcount: int = Field(gt=0)
     direct_operators: int = 0
     annual_cost: float

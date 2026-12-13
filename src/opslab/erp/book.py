@@ -15,6 +15,7 @@ class Booker:
         self.complaints: dict[str, str] = {}
         self.actions: dict[str, str] = {}  # corrective actions
         self.enquiries: dict[str, dict] = {}
+        self.investments: dict[str, str] = {}
 
     def __call__(self, event: Event) -> list[str]:
         """Book the event and return the names of the documents created."""
@@ -32,6 +33,8 @@ class Booker:
                 self.enquiries[case] = {"opportunity": first}
             case "quotation sent":
                 self.enquiries[case]["quotation"] = first
+            case "investment made":
+                self.investments[case] = first
             case "sales order received":
                 self.sales[case] = {"order": first, "product": event.data["product"]}
             case "sales invoice issued":
@@ -108,6 +111,18 @@ class Booker:
                 return []
             case "employee hired":
                 name = books.hired(data["name"], data["department"], at)
+            case "budget approved":
+                return books.budget(data["rows"], at.year, at.date())
+            case "depreciation posted":
+                name = books.depreciation(data["amounts"], at.date())
+            case "interest charged":
+                name = books.interest(data["amount"], at.date())
+            case "investment made":
+                name = books.investment(data["name"], data["account"], data["amount"], at.date())
+            case "investment paid":
+                return books.pay_investment(self.investments[case], at.date())
+            case "cash forecast" | "month closed" | "investment postponed" | "supplier payment postponed":
+                return []
             case "forecast issued":
                 name = books.forecast(data["items"], at)
             case "supplier invoice booked":

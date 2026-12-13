@@ -21,6 +21,9 @@ ERPNext records each event as it occurs, and the same events are written to a lo
 | Mondays | Purchasing | Order up to what the forecast needs for the supplier's lead time, one week and 10 safety days, in lots of 500 |
 | Every working day | Shortage check | A part that would run out before its delivery is bought from a second supplier, if it has one |
 | Monthly | Forecast | What the company expects to sell in each of the next 12 weeks |
+| Once a year | Budget | Sales, materials, pay, overheads and depreciation planned by month |
+| Mondays | Cash forecast | Thirteen weeks ahead, from what is owed, on order and expected |
+| Month end | Close | Depreciation and overdraft interest are booked and the month is set beside the budget |
 | Mondays | Staffing | Who has left, who is off, and how much of each department's work the rest can do |
 | On the due date | Shipping and invoicing | An order leaves when its whole quantity is in stock |
 | By payment terms | Payments | In EUR, at the NBP rate of the day |
@@ -50,7 +53,8 @@ uv run opslab compare baseline quote-higher hold-prices
 
 ## What ERPNext holds
 
-Employees, with the date each joined and left (absences are only in the event log: leave records would need
+Budgets by cost centre and account, depreciation, equipment purchases and interest as journal entries (there is no
+asset register). Employees, with the date each joined and left (absences are only in the event log: leave records would need
 Frappe's separate HR application). Opportunities and quotations, lost ones with their reason and competitor, and contract prices after a review.
 Orders, deliveries, receipts, invoices, payments and journal entries; work orders with job cards; a Quality
 Inspection for every part received and every finished work order; Non Conformance reports; customer complaints as
@@ -76,6 +80,7 @@ A file in [scenarios/](../scenarios/) says what goes wrong and which rules the c
 | `labour-shortage` | Baseline, with more people leaving and successors harder to find |
 | `no-overtime` | Baseline, with nobody asked to work overtime |
 | `extra-operators` | Baseline, employing 6% more operators |
+| `tight-cash` | Baseline, starting with little cash and a small overdraft |
 | `l2-no-jams` | Baseline, with the gear motor line free of uneven times and jams: what they cost over a year |
 
 Disruptions available: causes of defects that last (above), short deliveries, demand drifting from the forecast, late supplier deliveries (as often as each supplier's
@@ -123,6 +128,25 @@ Management, finance, product development, HR and IT only cost money. Absence and
 ```bash
 uv run opslab compare baseline labour-shortage no-overtime extra-operators
 ```
+
+## Finance
+
+The budget is made at the start of the year from the sales plan: it knows the season, but none of what can go wrong.
+Each month's actual results are set beside it. The cash forecast adds what customers and suppliers owe, the goods on
+order, expected sales, pay and equipment purchases; it leaves out taxes on sales and profit.
+
+Cash can run down into an overdraft, which costs interest and has a limit. A supplier payment that would pass the limit
+waits, and a supplier left waiting ships later. The equipment in the year's plan is put off while the forecast goes
+below zero. Fixed assets are depreciated in equal monthly amounts. Opening figures and the plan are in
+[finance.yaml](../enterprise/finance.yaml).
+
+```bash
+uv run opslab finance
+uv run opslab compare baseline tight-cash
+```
+
+`finance` also lists what a unit of each product costs: materials, the line's operators, and everything else spread by
+line time. It is a figure for judging prices; ERPNext values stock at materials only.
 
 ## Quality and traceability
 
@@ -221,8 +245,8 @@ happened, and Sales and Purchase Orders carry only a date.
 - The engineers' time and the price of a corrective action; preventive actions.
 - Individual skills, shift rosters, temporary workers, pay rises, sick pay rules.
 - Changeovers between products.
-- Labour and overhead in product cost: stock is valued at materials only.
-- Fixed assets and depreciation: depreciation is paid in cash with other overheads.
+- Labour and overhead in stock value: stock is valued at materials only.
+- An asset register, tax depreciation, disposals; loans other than the overdraft; dividends.
 - Individual payslips: contributions and tax are computed from department averages.
 - A starting order book, receivables or payables: the first weeks of a run are a warm-up.
 - The supplier's invoice arrives with the goods.

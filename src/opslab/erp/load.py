@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from opslab import rates
 from opslab.chart import erpnext_tree
 from opslab.erp.client import Client
-from opslab.profile import Enterprise
+from opslab.profile import Enterprise, tax_category
 from opslab.sim.staff import opening_staff
 
 ABBR = "HDS"
@@ -26,7 +26,6 @@ COUNTRIES = {
     "SE": "Sweden",
     "SK": "Slovakia",
 }
-EU = {"CZ", "DE", "IT", "LT", "NL", "PL", "SE", "SK"}
 UNITS = {"pcs": "Nos", "kg": "Kg"}
 PROCEDURES = ("Incoming inspection", "Final inspection")
 
@@ -35,12 +34,6 @@ LOST_REASONS = ("Price", "Lead time", "Delivery record", "Slow quotation", "Comp
 
 def station_name(station) -> str:
     return f"{station.id} {station.name}"
-
-
-def tax_category(country: str) -> str:
-    if country == "PL":
-        return "Domestic"
-    return "EU" if country in EU else "Import"
 
 
 class Loader:

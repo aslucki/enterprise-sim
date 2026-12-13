@@ -8,6 +8,20 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 DEFAULT_PATH = Path(__file__).resolve().parents[2] / "enterprise"
 
+EU = {"CZ", "DE", "IT", "LT", "NL", "PL", "SE", "SK"}
+
+
+def tax_category(country: str) -> str:
+    if country == "PL":
+        return "Domestic"
+    return "EU" if country in EU else "Import"
+
+
+def income_account(country: str) -> str:
+    """Domestic, intra-EU and export revenue are kept apart."""
+    return {"Domestic": "700", "EU": "701", "Import": "702"}[tax_category(country)]
+
+
 Segment = Literal["oem", "b2b", "own"]
 RootType = Literal["Asset", "Liability", "Equity", "Income", "Expense"]
 
@@ -143,6 +157,34 @@ class Competitor(Record):
     products: list[str]
 
 
+class Overdraft(Record):
+    limit: float
+    interest: float  # a year
+
+
+class Asset(Record):
+    name: str
+    account: str
+    cost: float = Field(gt=0)
+    written_off: float = Field(ge=0, le=1)
+    life_years: float = Field(gt=0)
+
+
+class Investment(Record):
+    name: str
+    account: str
+    month: int = Field(ge=1, le=12)
+    cost: float = Field(gt=0)
+    life_years: float = Field(gt=0)
+
+
+class Finances(Record):
+    opening_cash: float
+    overdraft: Overdraft
+    assets: list[Asset]
+    investments: list[Investment]
+
+
 class Account(Record):
     number: str = Field(pattern=r"^[0-8]\d\d$")
     name: str
@@ -173,6 +215,7 @@ class Enterprise(Record):
     parts: list[Part]
     customers: list[Customer]
     competitors: list[Competitor]
+    finance: Finances
     first_names: list[str]
     last_names: list[str]
     accounts: list[Account]
@@ -206,6 +249,8 @@ class Enterprise(Record):
         if unmatched := products.keys() - {p for c in self.competitors for p in c.products}:
             raise ValueError(f"no competitor for products {sorted(unmatched)}")
         numbers = {a.number for a in self.accounts}
+        if unknown := {a.account for a in [*self.finance.assets, *self.finance.investments]} - numbers:
+            raise ValueError(f"fixed assets: unknown accounts {sorted(unknown)}")
         if len(numbers) != len(self.accounts):
             raise ValueError("duplicate account number")
         if len({a.name for a in self.accounts}) != len(self.accounts):

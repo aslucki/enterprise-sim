@@ -12,13 +12,13 @@ from opslab import economics, measure, rates
 from opslab.profile import Enterprise, Line, Station
 from opslab.sim import policy, problems, sales
 from opslab.sim.calendar import is_working_day, months, schedule, working_day_from
+from opslab.sim.finance import Finance
 from opslab.sim.handover import Handover
 from opslab.sim.scenario import Scenario
 from opslab.sim.staff import OPERATORS, Staff
 from opslab.sim.taxes import CIT_RATE, payroll
 
 START = date(2026, 1, 1)
-OPENING_CASH = 3_000_000  # EUR
 DOMESTIC_VAT = 0.23
 HORIZON = 14  # weeks of demand known to the simulation in advance; the OEM shares 12 of them
 SCHEDULE_WEEKS = 12
@@ -174,6 +174,10 @@ class World:
         self.cover = dict.fromkeys((d.id for d in enterprise.departments), 1.0)  # share of each one's work done
         self.overtime_due: Counter = Counter()
         self.recruiting_due = 0.0
+        cash = self.scenario.finance.opening_cash
+        self.money = Finance(enterprise, enterprise.finance.opening_cash if cash is None else cash, START)
+        if self.scenario.finance.overdraft_limit is not None:
+            self.money.limit = self.scenario.finance.overdraft_limit
         self.open_deliveries: dict[str, Delivery] = {}
         self.held = Counter()  # decided, not yet ordered
         self.freight_due = 0.0
@@ -198,6 +202,7 @@ class World:
         return datetime.combine(day, time(hour)) + timedelta(seconds=seconds)
 
     def emit(self, activity: str, case: str, actor: str, **data) -> None:
+        self.money.observe(self.now.date(), activity, case, data)
         self.emit_event(Event(self.now, activity, case, actor, data))
 
     def next_id(self, prefix: str) -> str:
@@ -222,7 +227,7 @@ class World:
 
     def run(self, last_day: date, stop: datetime | None = None) -> None:
         """Simulate to the end of `last_day`, or to `stop` if that comes first."""
-        self.emit("opening balances", "OPEN", "finance", cash_eur=OPENING_CASH, parts=dict(self.part_stock),
+        self.emit("opening balances", "OPEN", "finance", cash_eur=self.money.cash, parts=dict(self.part_stock),
                   finished={p: q for p, q in self.finished.items() if q}, stock_eur=self.stock_value())  # fmt: skip
         for name, department in self.staff.extra:
             self.hire(name, department)
@@ -239,12 +244,60 @@ class World:
             self.env.process(self.daily(hour, self.ship))
         for line in self.lines.values():
             self.env.process(self.run_line(line))
+        self.later(self.moment(START + timedelta(days=1), 8), self.approve_budget)
+        self.env.process(self.daily(11, self.forecast_cash, weekday=0))
+        self.env.process(self.investments())
         self.env.process(self.month_end())
         self.env.process(self.vat_returns())
         self.env.process(self.cit_advances())
         end = datetime.combine(last_day + timedelta(days=1), time())
         end = min(end, stop) if stop else end
         self.env.run(until=(end - datetime.combine(START, time())) / timedelta(minutes=1))
+
+    # Money
+
+    def approve_budget(self) -> None:
+        # One planning rate for the whole year, as a budget has.
+        rate = rates.rate_for(self.now.date(), self.published_rates)
+        rows = self.money.budget(self.scenario.demand.season, rate)
+        self.emit("budget approved", f"BUDGET-{START.year}", "finance", rows=rows)
+
+    def forecast_cash(self) -> None:
+        """Every Monday, the next thirteen weeks."""
+        if not self.schedule:
+            return
+        monday = self.now.date()
+        sales_ahead = [sum(qty * self.products[p].price for p, qty in wanted.items()) for _, wanted in self.schedule]
+        on_order = [
+            (d.expected + timedelta(days=self.suppliers[d.supplier].payment_days),
+             sum(qty * self.parts[p].price * d.factor for p, qty in d.quantities.items()))
+            for d in self.open_deliveries.values()
+        ]  # fmt: skip
+        staff = sum(d.annual_cost * sum(p.department == d.id for p in self.staff.people)
+                    for d in self.enterprise.departments)  # fmt: skip
+        monthly = (staff + self.enterprise.company.other_annual_costs) / 12
+        weeks = self.money.forecast(monday, sales_ahead or [0.0], on_order, monthly)
+        self.emit("cash forecast", f"CF-{monday.isoformat()}", "finance", cash=round(self.money.cash, 2), weeks=weeks,
+                  lowest=self.money.lowest_forecast)  # fmt: skip
+
+    def investments(self):
+        """Equipment in the year's plan is bought in its month, paid a month later."""
+        waiting = []
+        for year, month, _ in months(START):
+            day = working_day_from(date(year, month, 8))
+            yield self.until(self.moment(day, 12))
+            waiting += [i for i in self.enterprise.finance.investments if i.month == month]
+            for item in list(waiting):
+                if self.scenario.policy.defer_investments and self.money.lowest_forecast < 0:
+                    self.emit("investment postponed", self.next_id("INV"), "finance", name=item.name)
+                    continue
+                waiting.remove(item)
+                case = self.next_id("INV")
+                self.money.buy(item)
+                self.emit("investment made", case, "finance", name=item.name, account=item.account, amount=item.cost)
+                paid = working_day_from(self.now.date() + timedelta(days=30))
+                self.later(self.moment(paid, 11), lambda c=case, a=item.cost: self.emit(
+                    "investment paid", c, "finance", amount=a))  # fmt: skip
 
     # People
 
@@ -860,6 +913,9 @@ class World:
         self.emit("purchase order sent", case, "procurement", **data)
         due = self.now.date() + timedelta(days=supplier.lead_time_days)
         promised, arrival = working_day_from(due), working_day_from(self._arrival(supplier, due))
+        if supplier_id in self.money.overdue.values():
+            # A supplier owed money past its date is in no hurry to ship more.
+            arrival = working_day_from(arrival + timedelta(days=7))
         missing, days = {}, 0
         if chance.random() < rules.short_deliveries:
             share = chance.uniform(*rules.short_share)
@@ -944,18 +1000,27 @@ class World:
             self.later(self.now + timedelta(minutes=self.chance["timing"].randrange(60, 240)), invoice)
 
         def invoice():
-            self.emit("supplier invoice booked", case, "finance", supplier=supplier_id)
-            self.input_vat[self.now.year, self.now.month] += payable - value
             paid = working_day_from(self.now.date() + timedelta(days=supplier.payment_days))
-            self.later(
-                self.moment(paid, 11),
-                lambda: self.emit("supplier paid", case, "finance", supplier=supplier_id, amount=payable),
-            )
+            self.emit("supplier invoice booked", case, "finance", supplier=supplier_id, amount=payable, due=paid)
+            self.input_vat[self.now.year, self.now.month] += payable - value
+            self.later(self.moment(paid, 11), lambda: self.pay_supplier(case, supplier_id, payable))
 
         # Unloaded and inspected before it counts as stock.
         self.later(
             arrived + timedelta(minutes=self.chance["timing"].randrange(60, 240)), lambda: inspect(arrived, late)
         )
+
+    def pay_supplier(self, case: str, supplier_id: str, amount: float) -> None:
+        """Pay when due, unless that would take the overdraft past its limit; then try again a week later."""
+        self.money.accrue(self.now.date())
+        if self.money.can_pay(amount):
+            self.emit("supplier paid", case, "finance", supplier=supplier_id, amount=amount)
+            return
+        if case not in self.money.overdue:
+            self.money.overdue[case] = supplier_id
+            self.emit("supplier payment postponed", case, "finance", supplier=supplier_id, amount=amount)
+        later = working_day_from(self.now.date() + timedelta(days=7))
+        self.later(self.moment(later, 11), lambda: self.pay_supplier(case, supplier_id, amount))
 
     def watch_supply(self) -> None:
         """Every morning: which part would run out before the next delivery of it, and what to do about it."""
@@ -1065,7 +1130,8 @@ class World:
         customer = self.customers[order.customer]
         value = order.qty * order.price
         payable = value * (1 + DOMESTIC_VAT if customer.country == "PL" else 1)
-        self.emit("sales invoice issued", order.id, "finance", customer=customer.id, amount=payable)
+        self.emit("sales invoice issued", order.id, "finance", customer=customer.id, amount=payable,
+                  due=self.now.date() + timedelta(days=customer.payment_days))  # fmt: skip
         self.output_vat[self.now.year, self.now.month] += payable - value
         due = self.now.date() + timedelta(days=customer.payment_days)
         rules, chance = self.scenario.payments, self.chance["payments"]
@@ -1121,6 +1187,20 @@ class World:
                     lambda c=case, a=amount: self.emit("income tax paid", c, "finance", amount=a),
                 )
 
+    def close_month(self, year: int, month: int) -> None:
+        """Set the month's results beside the budget."""
+        budget = Counter()
+        season = self.scenario.demand.season
+        rate = rates.rate_for(START + timedelta(days=1), self.published_rates)
+        for _, account, values in self.money.budget(season, rate):
+            item = {"7": "revenue"}.get(account[0]) if account != "710" else "materials"
+            item = item or {"405": "personnel", "406": "personnel", "400": "depreciation"}.get(account, "overheads")
+            budget[item] += values[month - 1]
+        items = ("revenue", "materials", "personnel", "overheads", "depreciation", "interest")
+        self.emit("month closed", f"CLOSE-{year}-{month:02d}", "finance", year=year, month=month,
+                  actual={k: round(self.money.actual[year, month, k], 2) for k in items},
+                  budget={k: round(budget[k], 2) for k in items}, cash=round(self.money.cash, 2))  # fmt: skip
+
     def month_end(self):
         """Payroll and overheads are booked on the last working day and paid on their statutory days."""
         company = self.enterprise.company
@@ -1131,6 +1211,12 @@ class World:
                 last -= timedelta(days=1)
             yield self.until(self.moment(last, 16))
             case = f"MONTH-{year}-{month:02d}"
+            depreciation = self.money.depreciate()
+            self.emit("depreciation posted", f"DEP-{year}-{month:02d}", "finance", amounts={"070": depreciation})
+            self.money.accrue(last)
+            interest = round(self.money.interest, 2)
+            if interest:
+                self.emit("interest charged", f"INT-{year}-{month:02d}", "finance", amount=interest)
             rate = rates.rate_for(last, self.published_rates)
             departments = {}
             for d in self.enterprise.departments:
@@ -1138,7 +1224,6 @@ class World:
                 cost = count * d.annual_cost / 12 + self.overtime_due.pop(d.id, 0.0)
                 departments[d.name] = payroll(cost, max(1, count), rate)
             recruiting, self.recruiting_due = self.recruiting_due, 0.0
-            # Depreciation is part of "other" and is treated as paid like the rest.
             costs = {"departments": departments, "other": other + recruiting, "penalties": round(self.penalties_due, 2),
                      "claims": round(self.claims_due, 2), "freight": round(self.freight_due, 2)}  # fmt: skip
             self.penalties_due = self.claims_due = self.freight_due = 0.0
@@ -1146,7 +1231,9 @@ class World:
             self.profit[year, month] -= (
                 employed + costs["other"] + costs["penalties"] + costs["claims"] + costs["freight"]
             )
+            self.profit[year, month] -= depreciation + interest
             self.emit("monthly costs booked", case, "finance", costs=costs, stock_eur=self.stock_value())
+            self.close_month(year, month)
             owed = {key: sum(d[key] for d in departments.values()) for key in ("net", "zus", "pit")}
             for activity, day, amount in [
                 (

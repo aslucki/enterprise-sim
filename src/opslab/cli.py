@@ -15,7 +15,7 @@ from opslab.erp.client import Client, ErpError
 from opslab.erp.load import Loader
 from opslab.mes import sync
 from opslab.mes.client import Mes, MesError
-from opslab.profile import DEFAULT_PATH, load
+from opslab.profile import DEFAULT_PATH, Enterprise, load
 from opslab.sim.run import compare, report, simulate
 from opslab.sim.scenario import load_scenario
 
@@ -38,6 +38,33 @@ def summary(path: Path) -> str:
     out += ["", "Line utilization at average demand"]
     utilization = economics.line_utilization(enterprise)
     out += [f"  {line.id}  {utilization[line.id]:4.0%}  {line.name}" for line in enterprise.lines]
+    return "\n".join(out)
+
+
+def finance(enterprise: Enterprise, scenario: str, seed: int, until: date) -> str:
+    """Budget against actual by month, the latest cash forecast and what each product costs to make."""
+    events = simulate(enterprise, until, seed, load_scenario(scenario), runs=None).events
+    out = ["Results against budget, EUR k", f"{'':10}{'revenue':>18}{'result':>18}{'cash':>9}",
+           f"{'month':10}{'budget':>9}{'actual':>9}{'budget':>9}{'actual':>9}{'':>9}"]  # fmt: skip
+    for event in events:
+        if event.activity != "month closed":
+            continue
+        data = event.data
+        sides = [data["budget"], data["actual"]]
+        results = [s["revenue"] - sum(v for k, v in s.items() if k != "revenue") for s in sides]
+        figures = [s["revenue"] for s in sides] + results + [data["cash"]]
+        out.append(f"{data['year']}-{data['month']:02d}   " + "".join(f"{v / 1e3:9,.0f}" for v in figures))
+    forecasts = [e for e in events if e.activity == "cash forecast"]
+    if forecasts:
+        latest = forecasts[-1]
+        out += ["", f"Cash forecast of {latest.time:%Y-%m-%d}, EUR k, before taxes on sales and profit"]
+        out += [f"  week of {monday}  {balance / 1e3:9,.0f}" for monday, balance in latest.data["weeks"]]
+    out += ["", "Cost per unit at planned volume, EUR"]
+    out.append(f"{'product':10}{'price':>8}{'materials':>11}{'labour':>8}{'overhead':>10}{'margin':>8}")
+    for product, c in economics.unit_costs(enterprise).items():
+        margin = c["price"] - c["materials"] - c["labour"] - c["overhead"]
+        out.append(f"{product:10}{c['price']:8.2f}{c['materials']:11.2f}{c['labour']:8.2f}"
+                   f"{c['overhead']:10.2f}{margin:8.2f}")  # fmt: skip
     return "\n".join(out)
 
 
@@ -153,6 +180,12 @@ def main() -> None:
     command.add_argument("--seeds", type=int, default=5, help="runs to average per scenario")
     command.add_argument("--since", type=date.fromisoformat, default=date(2026, 3, 1), help="skip the start-up weeks")
     command.add_argument("--until", type=date.fromisoformat, help="last simulated day (default: today)")
+    command = commands.add_parser(
+        "finance", help="budget against actual, cash forecast and unit costs, without ERPNext"
+    )
+    command.add_argument("--scenario", default="baseline", help="a file in scenarios/")
+    command.add_argument("--seed", type=int, default=1, help="the same seed gives the same run")
+    command.add_argument("--until", type=date.fromisoformat, help="last simulated day (default: today)")
     command = commands.add_parser("mes-sync", help="hand a line, its products and open work orders to OpenMES")
     command.add_argument("line", nargs="?", default="L2")
     command = commands.add_parser("build-line", help="write the 3D scene of a line for Open Industry Project")
@@ -176,6 +209,11 @@ def main() -> None:
 
     if args.command == "summary":
         print(summary(args.path))
+    elif args.command == "finance":
+        try:
+            print(finance(load(), args.scenario, args.seed, last_day(args.until)))
+        except ValueError as error:
+            sys.exit(f"error: {error}")
     elif args.command == "up":
         try:
             company_up(args)

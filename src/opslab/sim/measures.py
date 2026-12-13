@@ -36,10 +36,12 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
         ]
         + ["waiting_hours", "late_deliveries", "cash", "quotations", "won", "lost", "list_value"]
         + ["expedited", "second_orders", "urgency_cost", "short_deliveries", "freight"]
-        + ["leavers", "hires", "overtime", "weeks", "filled", "lines_cover"],
+        + ["leavers", "hires", "overtime", "weeks", "filled", "lines_cover"]
+        + ["depreciation", "interest", "postponed", "against_budget"],
         0.0,
     )
     stock, days_late = [], []
+    lowest = float("inf")
     for event in events:
         day, data = event.time.date(), event.data
         if day > until:
@@ -105,6 +107,20 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
                 total["waiting_hours"] += data["hours"]
             case "customer paid":
                 total["cash"] += data["amount"]
+            case "depreciation posted" if inside:
+                total["depreciation"] += sum(data["amounts"].values())
+            case "interest charged":
+                total["cash"] -= data["amount"]
+                if inside:
+                    total["interest"] += data["amount"]
+            case "investment paid":
+                total["cash"] -= data["amount"]
+            case "supplier payment postponed" if inside:
+                total["postponed"] += 1
+            case "month closed" if inside:
+                actual, budget = data["actual"], data["budget"]
+                sides = [s["revenue"] - sum(s[k] for k in s if k != "revenue") for s in (actual, budget)]
+                total["against_budget"] += sides[0] - sides[1]
             case "supplier paid" | "vat paid":
                 total["cash"] -= data["amount"]
             case "salaries and overheads paid" | "social insurance paid" | "payroll tax paid" | "income tax paid":
@@ -119,7 +135,9 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
                 total["claims"] += costs["claims"]
                 stock.append(data["stock_eur"])
 
+        lowest = min(lowest, total["cash"]) if inside else lowest
     result = dict(total)
+    result["lowest_cash"] = total["cash"] if lowest == float("inf") else lowest
     decided = total["won"] + total["lost"]
     result["win_rate"] = total["won"] / decided if decided else float("nan")
     for key in ("filled", "lines_cover"):
@@ -139,8 +157,10 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
         - total["penalties"]
         - total["claims"]
         - total["freight"]
+        - total["depreciation"]
     )
-    result["net_profit"] = result["profit"] - CIT_RATE * max(0.0, result["profit"])
+    before_tax = result["profit"] - total["interest"]
+    result["net_profit"] = before_tax - CIT_RATE * max(0.0, before_tax)
     return result
 
 
@@ -157,7 +177,11 @@ ROWS = [
     ("penalties", "Late penalties, EUR k", "{:.0f}"),
     ("profit", "Operating profit, EUR M", "{:.2f}"),
     ("net_profit", "Profit after 19% CIT, EUR M", "{:.2f}"),
+    ("against_budget", "Result against budget, EUR M", "{:+.2f}"),
     ("cash", "Cash at the end, EUR M", "{:.2f}"),
+    ("lowest_cash", "Lowest cash, EUR M", "{:.2f}"),
+    ("interest", "Overdraft interest, EUR k", "{:.0f}"),
+    ("postponed", "Supplier payments postponed", "{:.0f}"),
     ("stock", "Average month-end stock, EUR M", "{:.2f}"),
     ("late_deliveries", "Late supplier deliveries", "{:.0f}"),
     ("breakdown_hours", "Breakdown hours", "{:.0f}"),
@@ -185,6 +209,9 @@ SCALE = {
     "profit": 1e-6,
     "net_profit": 1e-6,
     "cash": 1e-6,
+    "lowest_cash": 1e-6,
+    "against_budget": 1e-6,
+    "interest": 1e-3,
     "stock": 1e-6,
     "penalties": 1e-3,
     "scrapped": 1e-3,

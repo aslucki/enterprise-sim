@@ -1,0 +1,5 @@
+# Baseline, starting the year with little cash and a small overdraft, so that its limit is felt.
+extends: baseline
+finance:
+  opening_cash: 200_000
+  overdraft_limit: 800_000

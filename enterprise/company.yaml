@@ -14,5 +14,5 @@ targets:
     own: 0.15
   headcount: 250
 
-# Depreciation, energy, premises, maintenance materials and other overhead.
-other_annual_costs: 6_500_000
+# Energy, premises, maintenance materials and other overhead. Depreciation is apart, see finance.yaml.
+other_annual_costs: 4_700_000

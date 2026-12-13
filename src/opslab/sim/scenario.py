@@ -91,7 +91,13 @@ class Staffing(Record):
     recruitment_cost: float = 0.15  # of a year's cost of the post
 
 
+class Money(Record):
+    opening_cash: float | None = None  # in place of the company's
+    overdraft_limit: float | None = None
+
+
 class Policy(Record):
+    defer_investments: bool = True  # put off a purchase while the cash forecast goes below zero
     overtime_limit: float = 0.08  # extra time people can be asked to work, as a share of their normal hours
     extra_operators: float = 0  # hired above the establishment, as a share of the direct operators
     planning: Literal["forecast", "average"] = "forecast"  # what purchasing expects to need
@@ -117,6 +123,7 @@ class Scenario(Record):
     name: str = "calm"
     demand: Demand = Demand()
     staff: Staffing = Staffing()
+    finance: Money = Money()
     sales: Sales = Sales()
     supply: Supply = Supply()
     production: Production = Production()

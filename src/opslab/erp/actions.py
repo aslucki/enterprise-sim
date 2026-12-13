@@ -7,8 +7,8 @@ from datetime import date, datetime, timedelta
 
 from opslab import economics, rates
 from opslab.erp.client import Client
-from opslab.erp.load import ABBR, UNITS, employee, station_name, tax_category
-from opslab.profile import Enterprise
+from opslab.erp.load import ABBR, UNITS, employee, station_name
+from opslab.profile import Enterprise, income_account, tax_category
 from opslab.sim.taxes import CIT_RATE
 
 SELLING = "erpnext.selling.doctype.sales_order.sales_order"
@@ -110,7 +110,70 @@ class Books:
             "Opening cash and stock",
             [("131", cash, {"exchange_rate": rate}), ("890", value, {}), ("800", -cash * rate - value, {})],
         )
-        return [counted, money]
+        return [counted, money, self.open_assets(at.date())]
+
+    def open_assets(self, day: date) -> str:
+        """Fixed assets and what has been written off them, against share capital."""
+        rate = self.rate(day)
+        rows, net = [], 0.0
+        for asset in self.enterprise.finance.assets:
+            cost, written_off = round(asset.cost * rate, 2), round(asset.cost * asset.written_off * rate, 2)
+            rows += [(asset.account, cost, {}), ("070", -written_off, {})]
+            net += cost - written_off
+        return self.journal(day, "Opening fixed assets", [*rows, ("800", -round(net, 2), {})])
+
+    def depreciation(self, amounts: dict[str, float], day: date) -> str:
+        rate = self.rate(day)
+        total = round(sum(amounts.values()) * rate, 2)
+        rows = [("400", total, {}), ("070", -total, {})]
+        return self.journal(day, "Monthly depreciation", rows, "Depreciation Entry")
+
+    def investment(self, name: str, account: str, amount: float, day: date) -> str:
+        value = round(amount * self.rate(day), 2)
+        return self.journal(day, f"Bought: {name}", [(account, value, {}), ("240", -value, {})])
+
+    def pay_investment(self, purchase: str, day: date) -> list[str]:
+        return self.pay_accrued(purchase, ("240",), day, "Equipment")
+
+    def interest(self, amount: float, day: date) -> str:
+        rate = self.rate(day)
+        value = round(amount * rate, 2)
+        rows = [("755", value, {}), ("131", -amount, {"exchange_rate": rate})]
+        return self.journal(day, "Overdraft interest", rows)
+
+    def budget(self, rows: list, year: int, day: date) -> list[str]:
+        """An ERPNext budget for each account of each cost centre, at the planning rate of the day."""
+        rate = self.rate(day)
+        departments = {d.id: f"{d.name} - {ABBR}" for d in self.enterprise.departments}
+        centres = departments | self.cost_centres | {"main": self.main_cost_centre}
+        names = []
+        for centre, account, values in rows:
+            monthly = [round(v * rate, 2) for v in values]
+            total = round(sum(monthly), 2)
+            if not total:
+                continue
+            values = {
+                "company": self.company,
+                "budget_against": "Cost Center",
+                "cost_center": centres[centre],
+                "account": self.accounts[account],
+                "from_fiscal_year": str(year),
+                "to_fiscal_year": str(year),
+                "distribution_frequency": "Monthly",
+                "distribute_equally": 0,
+                "budget_amount": total,
+                "budget_distribution": [
+                    {
+                        "start_date": f"{year}-{m:02d}-01",
+                        "end_date": _month(year, m)[1].isoformat(),
+                        "amount": amount,
+                        "percent": round(amount / total * 100, 6),
+                    }
+                    for m, amount in enumerate(monthly, start=1)
+                ],  # fmt: skip
+            }
+            names.append(self._submit("Budget", values)["name"])
+        return names
 
     # Sales
 
@@ -231,8 +294,8 @@ class Books:
     def sales_invoice(self, sales_order: str, customer: str, product: str, at: datetime) -> str:
         party = self.customers[customer]
         doc = self._map(f"{SELLING}.make_sales_invoice", sales_order, at)
-        # Domestic, intra-EU and export revenue are kept apart, which ERPNext's single default cannot do.
-        income = self.accounts[{"Domestic": "700", "EU": "701", "Import": "702"}[tax_category(party.country)]]
+        # ERPNext's single default income account cannot keep the three kinds of revenue apart.
+        income = self.accounts[income_account(party.country)]
         for item in doc["items"]:
             item["income_account"] = income
             item["cost_center"] = self.cost_centres[self.products[product].line]
@@ -336,7 +399,7 @@ class Books:
         }
         return self._submit("Payment Entry", values)["name"]
 
-    def journal(self, day: date, remark: str, rows: list[tuple[str, float, dict]]) -> str:
+    def journal(self, day: date, remark: str, rows: list[tuple[str, float, dict]], kind: str = "Journal Entry") -> str:
         """Rows are (account number, amount, extra fields); positive is a debit, in the account's currency."""
         accounts = []
         for number, amount, extra in rows:
@@ -345,6 +408,7 @@ class Books:
             accounts.append(row | extra)
         values = {
             "company": self.company,
+            "voucher_type": kind,
             "posting_date": day.isoformat(),
             "user_remark": remark,
             "multi_currency": 1,

@@ -15,6 +15,7 @@ ERPNext records each event as it occurs, and the same events are written to a lo
 | A few hours after a truck arrives | Incoming inspection | Defective parts that are noticed are refused, returned and not paid for |
 | With each finished work order | Final inspection | Bad units are scrapped; a high share of scrap opens a nonconformity report |
 | Days after a shipment | Customer complaint | If a bad unit slipped through; contained, traced and closed within weeks, at a cost |
+| After a report or a car maker's complaint | Corrective action | A quality engineer looks for the cause on the line or at the supplier |
 | Mondays | Purchasing | Order up to what covers the supplier's lead time, one week and 10 safety days, in lots of 500 |
 | On the due date | Shipping and invoicing | An order leaves when its whole quantity is in stock |
 | By payment terms | Payments | In EUR, at the NBP rate of the day |
@@ -40,9 +41,11 @@ A file in [scenarios/](../scenarios/) says what goes wrong and which rules the c
 | `baseline` (default) | A normal year: see below |
 | `motor-crisis` | Baseline, plus the only motor supplier delivers nothing in September and October |
 | `motor-crisis-buffered` | The same crisis with six weeks of safety stock for parts instead of two |
+| `no-corrective-actions` | Baseline, with nobody looking for the causes of defects |
 | `l2-no-jams` | Baseline, with the gear motor line free of uneven times and jams: what they cost over a year |
 
-Disruptions available: late supplier deliveries (as often as each supplier's `on_time` figure says), supplier
+Disruptions available: causes of defects that last (above), late supplier deliveries (as often as each supplier's
+`on_time` figure says), supplier
 outages, line breakdowns with a few long repairs, scrap, defective supplier lots, customer complaints, seasonal demand and urgent OEM
 orders, customers paying late, and penalties on late OEM deliveries. Company rules that can be changed: safety
 stock of finished goods and parts, the purchasing review period, how long maintenance may be postponed and how much inspection catches.
@@ -53,6 +56,25 @@ Stock is used first in, first out, in lots: parts keep the purchase they came wi
 that made them. A defective supplier lot that passes incoming inspection shows up as extra scrap on the line, and a
 few of its units reach the customer. The event log links every shipment to its work orders and every work order to
 its part lots, so a complaint can be traced back to a delivery.
+
+## Causes and corrective actions
+
+Besides the odd bad lot and the usual scrap, a station can drift or a supplier's process can go wrong. Such a cause
+keeps raising defects until a corrective action removes it, or until months later it goes away by itself. The event
+log does not say when one starts: the company has to notice it in its nonconformities and complaints.
+
+A nonconformity report, or a complaint from a car maker, starts a corrective action on the line or the supplier it
+points to, if none is open there. Actions wait for a free engineer, complaints first, take one to a few weeks, and do
+not always succeed; some find nothing, because there was only chance to find. While a supplier is under investigation
+its deliveries are sorted more carefully.
+
+The causes that arise in a run depend only on its seed, so scenarios with different rules meet the same ones:
+
+```bash
+uv run opslab compare no-corrective-actions baseline
+```
+
+The number of engineers, how long actions take and how often they succeed are company rules in the scenario.
 
 ## Stations
 
@@ -119,6 +141,7 @@ happened, and Sales and Purchase Orders carry only a date.
 
 - Short deliveries, goods returned by customers, changes to orders already placed.
 - Rework and acceptance by concession; extra inspection cost; blocking suspect stock after a complaint.
+- The engineers' time and the price of a corrective action; preventive actions.
 - Overtime, expediting, second suppliers: the company cannot yet react beyond its planning rules.
 - Changeovers between products.
 - Labour and overhead in product cost: stock is valued at materials only.

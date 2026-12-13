@@ -44,6 +44,12 @@ class Production(Record):
 class Quality(Record):
     defective_lot_probability: float = 0  # per part and delivery
     defective_share: tuple[float, float] = (0.03, 0.2)  # of such a lot
+    # Causes that stay until something removes them: a station that drifts, a supplier whose process went wrong.
+    line_problems: float = 0  # per line and year
+    line_problem_scrap: tuple[float, float] = (0.02, 0.06)  # extra share of units scrapped meanwhile
+    supplier_problems: float = 0  # per supplier and year
+    supplier_problem_lots: float = 0.5  # chance that a lot is defective meanwhile
+    problem_days: tuple[int, int] = (30, 150)  # how long one lasts if nobody finds it
 
 
 class Payments(Record):
@@ -64,6 +70,11 @@ class Policy(Record):
     service_interval_factor: float = 1.0  # above 1 postpones preventive maintenance
     incoming_detection: float = 0.8  # chance that incoming inspection notices a defective lot
     final_detection: float = 0.997  # share of bad units stopped at end of line
+    corrective_actions: bool = True
+    quality_engineers: int = 3  # corrective actions worked on at once; others wait
+    action_days: tuple[int, int] = (7, 25)
+    action_success: float = 0.7  # chance that an action finds and removes a cause that is there
+    containment_detection: float = 0.98  # incoming inspection of a supplier while an action on it is open
 
 
 class Scenario(Record):

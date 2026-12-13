@@ -10,7 +10,7 @@ import simpy
 
 from opslab import economics, measure, rates
 from opslab.profile import Enterprise, Line, Station
-from opslab.sim import policy
+from opslab.sim import policy, problems
 from opslab.sim.calendar import is_working_day, months, schedule, working_day_from
 from opslab.sim.handover import Handover
 from opslab.sim.scenario import Scenario
@@ -60,7 +60,7 @@ class World:
         # Separate streams, so that changing one thing in an experiment does not reshuffle all the other chances.
         self.chance = {
             name: random.Random(f"{seed}-{name}")
-            for name in ["timing", "demand", "supply", "payments", "quality", "complaints"]
+            for name in ["timing", "demand", "supply", "payments", "quality", "complaints", "actions"]
         } | {line.id: random.Random(f"{seed}-{line.id}") for line in enterprise.lines}
         self.emit_event = emit
         self.env = simpy.Environment()
@@ -112,6 +112,18 @@ class World:
         self.part_lots = {p: deque([[OPENING_LOT, q, 0.0]]) for p, q in self.part_stock.items()}
         self.finished_lots = {p: deque([[OPENING_LOT, q, 0.0]] if q else []) for p, q in self.finished.items()}
         self.suspects: dict[str, list[tuple[str, str]]] = {}  # work order: (part, lot) that carried defects
+        quality = self.scenario.quality
+        self.problems = {
+            line.id: problems.history(seed, line.id, quality.line_problems, quality.line_problem_scrap,
+                                      quality.problem_days, START, tuple(s.id for s in line.stations))
+            for line in enterprise.lines
+        } | {
+            s: problems.history(seed, s, quality.supplier_problems, (quality.supplier_problem_lots,) * 2,
+                                quality.problem_days, START)
+            for s in self.suppliers
+        }  # fmt: skip
+        self.engineers = simpy.PriorityResource(self.env, self.scenario.policy.quality_engineers)
+        self.investigated: set[str] = set()  # lines and suppliers with a corrective action asked for and not closed
         self.claims_due = 0.0
         self.sales_orders: list[SalesOrder] = []
         self.queue: list[WorkOrder] = []
@@ -334,6 +346,7 @@ class World:
         used = {part: self.consume(part, per_unit * work.qty) for part, per_unit in product.bom.items()}
         self.in_production[work.product] += work.qty
         lots = {part: [[lot, round(qty, 3)] for lot, qty, _ in taken] for part, taken in used.items()}
+        drift = self.problem(line.id)
         self.emit("production started", work.id, line.id, product=work.product, qty=work.qty, lots=lots)
 
         remaining = work.qty * product.cycle_time / self._speed(line) / 60
@@ -401,7 +414,8 @@ class World:
             sum(q * share for _, q, share in taken) / (product.bom[p] * work.qty) for p, taken in used.items()
         )
         # For units made elsewhere the bad ones were counted there.
-        bad = (work.qty - elsewhere) * min(0.5, rules.scrap_rate * chance.uniform(0.5, 1.5) + from_parts)
+        own = rules.scrap_rate * chance.uniform(0.5, 1.5) + (drift.share if drift else 0.0)
+        bad = (work.qty - elsewhere) * min(0.5, own + from_parts)
         found = round(bad * self.scenario.policy.final_detection)
         scrap = found + elsewhere_bad
         self._receive(work, work.qty - booked, scrap - booked_bad, escaped=max(0.0, bad - found))
@@ -411,7 +425,8 @@ class World:
             data["booked"] = {"qty": booked, "scrap": booked_bad}
         self.emit("production finished", work.id, line.id, **data)
         if scrap > NCR_SCRAP_SHARE * work.qty:
-            self.nonconformity("final inspection", work.id, work.product, scrap, self.suspects[work.id])
+            target = self._suspect(self.suspects[work.id], work.product)
+            self.nonconformity("final inspection", work.id, work.product, scrap, self.suspects[work.id], target)
 
     def _receive(self, work: WorkOrder, qty: int, scrap: int, escaped: float = 0.0) -> None:
         """Put the good units of an order, or of part of one, into stock. `escaped` are bad units not noticed."""
@@ -429,7 +444,44 @@ class World:
         self.part_stock[part] -= qty
         return _take(self.part_lots[part], qty)
 
-    def nonconformity(self, source: str, reference: str, item: str, qty: int, lots: list, supplier: str = "") -> None:
+    def problem(self, target: str) -> problems.Problem | None:
+        return problems.active(self.problems[target], self.now)
+
+    def _suspect(self, lots: list, product: str) -> str:
+        """Where quality would look first: the supplier of a defective part that went in, else the line."""
+        return self.parts[lots[0][0]].supplier if lots else self.products[product].line
+
+    def corrective_action(self, target: str, reference: str, priority: int) -> None:
+        """Ask for the cause on a line or at a supplier to be found and removed, unless that is already asked for."""
+        rules = self.scenario.policy
+        if not rules.corrective_actions or target in self.investigated:
+            return
+        self.investigated.add(target)
+        case, asked, chance = self.next_id("CA"), self.now, self.chance["actions"]
+
+        def work():
+            with self.engineers.request(priority=priority) as engineer:
+                yield engineer
+                self.emit("corrective action opened", case, "quality", target=target, reference=reference,
+                          asked=asked)  # fmt: skip
+                day = working_day_from(self.now.date() + timedelta(days=chance.randint(*rules.action_days)))
+                yield self.until(self.moment(day, 14, stream="actions"))
+                problem, station = self.problem(target), ""
+                if not problem:
+                    result = "no lasting cause found"
+                elif chance.random() < rules.action_success:
+                    problem.removed, station = True, problem.station
+                    result = "cause removed"
+                else:
+                    result = "not effective"
+                self.investigated.discard(target)
+                self.emit("corrective action closed", case, "quality", target=target, station=station, result=result)
+
+        self.env.process(work())
+
+    def nonconformity(
+        self, source: str, reference: str, item: str, qty: int, lots: list, target: str, supplier: str = ""
+    ) -> None:
         """Block, decide, record the cause. Parts rejected at the door also go back to the supplier."""
         chance = self.chance["timing"]
         opened = self.now + timedelta(minutes=chance.randrange(15, 90))
@@ -440,6 +492,7 @@ class World:
 
         def open_report():
             self.emit("nonconformity opened", case, "quality", source=source, reference=reference, item=item, qty=qty)
+            self.corrective_action(target, case, 1 if source == "final inspection" else 2)
             if supplier:
                 cause_here = f"defective lot from {supplier}"
                 self.later(returned, lambda: self.emit("rejected parts returned", case, "logistics", item=item,
@@ -472,6 +525,9 @@ class World:
         def receive():
             self.emit("complaint received", case, "sales", customer=order.customer, sales_order=order.id,
                       product=order.product, defective=max(1, round(bad)), work_orders=work_orders)  # fmt: skip
+            # Car makers ask for an 8D report on every complaint; it comes before everything else.
+            if self.customers[order.customer].segment == "oem":
+                self.corrective_action(self._suspect(suspects, order.product), case, 0)
             self.later(self.moment(closed, 15), close)
 
         self.later(self.moment(received, 11, 240), receive)
@@ -518,9 +574,14 @@ class World:
             rejected = {}
             for part, qty in quantities.items():
                 share = 0.0
-                if chance.random() < rules.defective_lot_probability:
+                trouble = self.problem(supplier_id)
+                if chance.random() < max(rules.defective_lot_probability, trouble.share if trouble else 0.0):
                     share = chance.uniform(*rules.defective_share)
-                    if chance.random() < self.scenario.policy.incoming_detection:
+                    rules_here = self.scenario.policy
+                    contained = supplier_id in self.investigated
+                    if chance.random() < (
+                        rules_here.containment_detection if contained else rules_here.incoming_detection
+                    ):
                         # The lot is sorted: the defective units are refused and not paid for.
                         rejected[part], share = max(1, round(qty * share)), 0.0
                 accepted = qty - rejected.get(part, 0)
@@ -533,7 +594,7 @@ class World:
             self.emit("goods received", case, "logistics", supplier=supplier_id, days_late=late, arrived=arrived,
                       rejected=rejected)  # fmt: skip
             for part, qty in rejected.items():
-                self.nonconformity("incoming inspection", case, part, qty, [], supplier=supplier.name)
+                self.nonconformity("incoming inspection", case, part, qty, [], supplier_id, supplier=supplier.name)
             # The invoice travels with the goods: ERPNext wants one exchange rate for receipt and invoice.
             self.later(self.now + timedelta(minutes=self.chance["timing"].randrange(60, 240)), invoice)
 

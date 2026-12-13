@@ -13,6 +13,7 @@ class Booker:
         self.costs: dict[str, str] = {}
         self.reports: dict[str, str] = {}  # nonconformities
         self.complaints: dict[str, str] = {}
+        self.actions: dict[str, str] = {}  # corrective actions
 
     def __call__(self, event: Event) -> list[str]:
         """Book the event and return the names of the documents created."""
@@ -44,6 +45,8 @@ class Booker:
                 self.reports[case] = first
             case "complaint received":
                 self.complaints[case] = first
+            case "corrective action opened":
+                self.actions[case] = first
 
     def _book(self, event: Event) -> list[str]:
         books, data, at, case = self.books, event.data, event.time, event.case
@@ -121,6 +124,13 @@ class Booker:
                 name = books.open_complaint(data["customer"], data["product"], data["defective"], order, at)
             case "complaint closed":
                 books.close_complaint(self.complaints[case], data["cause"], data["cost"], at)
+                return []
+
+            case "corrective action opened":
+                reference = self.reports.get(data["reference"]) or self.complaints[data["reference"]]
+                name = books.open_action(data["target"], reference, at)
+            case "corrective action closed":
+                books.close_action(self.actions[case], data["target"], data["station"], data["result"], at)
                 return []
 
             case "line repaired" | "maintenance finished":

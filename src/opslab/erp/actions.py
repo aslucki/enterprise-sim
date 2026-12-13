@@ -381,6 +381,26 @@ class Books:
         details = f"Closed {at:%Y-%m-%d}. Cause: {cause}. Cost {cost:.0f} {self.currency}."
         self.erp.update("Issue", name, {"status": "Closed", "resolution_details": details})
 
+    def _cause_of(self, target: str) -> str:
+        return f"supplier {self.suppliers[target].name}" if target in self.suppliers else f"line {target}"
+
+    def open_action(self, target: str, reference: str, at: datetime) -> str:
+        problem = f"{reference}: find why {self._cause_of(target)} produces defects."
+        values = {
+            "corrective_preventive": "Corrective",
+            "date": at.date().isoformat(),
+            "status": "Open",
+            "resolutions": [{"problem": problem, "status": "Open"}],
+        }
+        return self.erp.insert("Quality Action", values)["name"]
+
+    def close_action(self, name: str, target: str, station: str, result: str, at: datetime) -> None:
+        row = self.erp.get("Quality Action", name)["resolutions"][0]
+        where = f" at {self.stations[station]}" if station else ""
+        resolution = f"Closed {at:%Y-%m-%d}: {result}{where}."
+        row |= {"resolution": resolution, "status": "Completed", "completion_by": at.date().isoformat()}
+        self.erp.update("Quality Action", name, {"status": "Completed", "resolutions": [row]})
+
     def downtime(self, station: str, since: datetime, until: datetime, planned: bool, case: str) -> str:
         if not self._technicians:
             self._technicians = sorted(row["name"] for row in self.erp.list("Employee", {"company": self.company}))

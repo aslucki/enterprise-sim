@@ -54,6 +54,7 @@ Measures: supplier on-time delivery, line stops caused by shortages, **cash tied
 - **Inspection** at goods receipt, in process and at end of line (MES).
 - **Nonconformity:** block the lot → decide to scrap, rework, return or accept by concession → record the cause.
 - **Customer complaint:** contain within 24 hours → trace affected lots → 8D report → corrective action.
+- **Corrective action:** find the cause on the line or at the supplier and remove it. In the ERP as a Quality Action.
 - **Traceability:** every shipped lot links to its work order, line, shift and component lots.
 
 Measures: **first-pass yield**, defective parts per million at the customer, **cost of poor quality**.

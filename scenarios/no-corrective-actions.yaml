@@ -1,0 +1,4 @@
+# Baseline, with nobody looking for causes: defects are sorted out and written off, and the reasons stay.
+extends: baseline
+policy:
+  corrective_actions: false

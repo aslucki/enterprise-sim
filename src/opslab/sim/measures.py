@@ -25,6 +25,8 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
             "claims",
             "complaints",
             "nonconformities",
+            "actions",
+            "causes_removed",
             "rejected",
             "produced",
             "scrapped",
@@ -59,6 +61,9 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
                 total["complaints"] += 1
             case "nonconformity opened" if inside:
                 total["nonconformities"] += 1
+            case "corrective action closed" if inside:
+                total["actions"] += 1
+                total["causes_removed"] += data["result"] == "cause removed"
             case "production finished" if inside:
                 total["produced"] += data["qty"]
                 total["scrapped"] += data["scrap"]
@@ -122,6 +127,8 @@ ROWS = [
     ("nonconformities", "Nonconformity reports", "{:.0f}"),
     ("complaints", "Customer complaints", "{:.0f}"),
     ("claims", "Complaint costs, EUR k", "{:.0f}"),
+    ("actions", "Corrective actions closed", "{:.0f}"),
+    ("causes_removed", "of which removed a cause", "{:.0f}"),
 ]
 SCALE = {
     "revenue": 1e-6,

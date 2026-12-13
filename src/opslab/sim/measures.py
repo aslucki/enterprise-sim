@@ -4,13 +4,15 @@ from datetime import date
 from math import isnan
 
 from opslab.profile import Enterprise
+from opslab.sim.taxes import CIT_RATE
+from opslab.sim.world import START
 
 SEGMENTS = ("oem", "b2b", "own")
 
 
 def measure(enterprise: Enterprise, events: list, until: date, since: date | None = None) -> dict[str, float]:
     """Measures over the days `since` to `until`. Events are the world's Event objects."""
-    since = since or date(until.year, 1, 1)
+    since = since or START
     segment = {c.id: c.segment for c in enterprise.customers}
     due: dict[str, tuple[str, date]] = {}
     shipped: dict[str, date] = {}
@@ -53,12 +55,13 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
                 total["cash"] += data["amount"]
             case "supplier paid" | "vat paid":
                 total["cash"] -= data["amount"]
-            case "monthly costs paid":
-                costs = data["costs"]
-                total["cash"] -= sum(costs["departments"].values()) + costs["other"] + costs["penalties"]
+            case "salaries and overheads paid" | "social insurance paid" | "payroll tax paid" | "income tax paid":
+                total["cash"] -= data["amount"]
             case "monthly costs booked" if inside:
                 costs = data["costs"]
-                total["fixed_costs"] += sum(costs["departments"].values()) + costs["other"]
+                total["fixed_costs"] += (
+                    sum(d["gross"] + d["employer"] for d in costs["departments"].values()) + costs["other"]
+                )
                 total["penalties"] += costs["penalties"]
                 stock.append(data["stock_eur"])
 
@@ -71,6 +74,7 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
     # No month has ended yet in the period: there is no figure, which is not the same as no stock.
     result["stock"] = sum(stock) / len(stock) if stock else float("nan")
     result["profit"] = total["revenue"] - total["materials"] - total["fixed_costs"] - total["penalties"]
+    result["net_profit"] = result["profit"] - CIT_RATE * max(0.0, result["profit"])
     return result
 
 
@@ -83,6 +87,7 @@ ROWS = [
     ("revenue", "Revenue, EUR M", "{:.2f}"),
     ("penalties", "Late penalties, EUR k", "{:.0f}"),
     ("profit", "Operating profit, EUR M", "{:.2f}"),
+    ("net_profit", "Profit after 19% CIT, EUR M", "{:.2f}"),
     ("cash", "Cash at the end, EUR M", "{:.2f}"),
     ("stock", "Average month-end stock, EUR M", "{:.2f}"),
     ("late_deliveries", "Late supplier deliveries", "{:.0f}"),
@@ -90,7 +95,15 @@ ROWS = [
     ("waiting_hours", "Hours waiting for parts", "{:.0f}"),
     ("scrapped", "Units scrapped, thousand", "{:.1f}"),
 ]
-SCALE = {"revenue": 1e-6, "profit": 1e-6, "cash": 1e-6, "stock": 1e-6, "penalties": 1e-3, "scrapped": 1e-3}
+SCALE = {
+    "revenue": 1e-6,
+    "profit": 1e-6,
+    "net_profit": 1e-6,
+    "cash": 1e-6,
+    "stock": 1e-6,
+    "penalties": 1e-3,
+    "scrapped": 1e-3,
+}
 
 
 def table(columns: dict[str, dict[str, float]]) -> str:

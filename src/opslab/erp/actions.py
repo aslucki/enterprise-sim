@@ -9,13 +9,18 @@ from opslab import economics, rates
 from opslab.erp.client import Client
 from opslab.erp.load import ABBR, UNITS, tax_category
 from opslab.profile import Enterprise
+from opslab.sim.taxes import CIT_RATE
 
 SELLING = "erpnext.selling.doctype.sales_order.sales_order"
 BUYING = "erpnext.buying.doctype.purchase_order.purchase_order"
 STORES = f"Stores - {ABBR}"
 WIP = f"Work In Progress - {ABBR}"
 FINISHED = f"Finished Goods - {ABBR}"
-SOCIAL_SHARE = 0.17
+
+
+def _month(year: int, month: int) -> tuple[date, date]:
+    following = date(year + month // 12, month % 12 + 1, 1)
+    return date(year, month, 1), following - timedelta(days=1)
 
 
 def _posted(at: datetime) -> dict:
@@ -217,33 +222,52 @@ class Books:
         }
         return self._submit("Journal Entry", values)["name"]
 
-    def book_costs(self, departments: dict[str, float], other: float, penalties: float, day: date) -> str:
+    def book_costs(self, departments: dict[str, dict], other: float, penalties: float, day: date) -> str:
         """The month's payroll and overheads, given in EUR, booked as PLN liabilities."""
         rate = self.rate(day)
-        rows, wages_total, social_total = [], 0.0, 0.0
-        for name, amount in departments.items():
+        rows = []
+        net_total = zus_total = pit_total = 0.0
+        for name, pay in departments.items():
             centre = {"cost_center": f"{name} - {ABBR}"}
-            social = round(amount * rate * SOCIAL_SHARE, 2)
-            wages = round(amount * rate - social, 2)
-            rows += [("405", wages, centre), ("406", social, centre)]
-            wages_total, social_total = wages_total + wages, social_total + social
-        other_pln = round(other * rate, 2)
-        penalties_pln = round(penalties * rate, 2)
-        rows += [("403", other_pln, {}), ("231", -wages_total, {}), ("229", -social_total, {})]
-        rows.append(("240", -round(other_pln + penalties_pln, 2), {}))
+            gross, employer, pit, zus = (round(pay[k] * rate, 2) for k in ("gross", "employer", "pit", "zus"))
+            rows += [("405", gross, centre), ("406", employer, centre)]
+            # Net pay is what is left, so that the entry balances to the grosz.
+            net_total += gross + employer - zus - pit
+            zus_total, pit_total = zus_total + zus, pit_total + pit
+        other_pln, penalties_pln = round(other * rate, 2), round(penalties * rate, 2)
+        rows += [("403", other_pln, {}), ("231", -round(net_total, 2), {}), ("229", -round(zus_total, 2), {})]
+        rows += [("228", -round(pit_total, 2), {}), ("240", -round(other_pln + penalties_pln, 2), {})]
         if penalties_pln:
             rows.append(("762", penalties_pln, {}))
         return self.journal(day, "Monthly payroll and overheads", rows)
 
-    def pay_costs(self, accrual: str, day: date) -> list[str]:
-        """Settle the liabilities of one month's payroll and overheads."""
-        numbers = {name: number for number, name in self.accounts.items()}
+    def pay_accrued(self, accrual: str, numbers: tuple[str, ...], day: date, remark: str) -> list[str]:
+        """Settle what one month's accrual put on the given liability accounts."""
+        by_name = {self.accounts[number]: number for number in numbers}
         owed = {
-            numbers[row["account"]]: row["credit"]
+            by_name[row["account"]]: row["credit"]
             for row in self.erp.get("Journal Entry", accrual)["accounts"]
-            if row["credit"]
+            if row["account"] in by_name and row["credit"]
         }
-        return self._pay_in_pln(owed, day, "Payroll and overheads")
+        return self._pay_in_pln(owed, day, remark)
+
+    # Income tax
+
+    def declare_income_tax(self, year: int, month: int) -> str | None:
+        """Advance on the year's profit as booked so far. Taxable profit is taken to equal accounting profit."""
+        last = _month(year, month)[1]
+        balances = self.balances(date(year, 1, 1), last)
+        result_accounts = [a.number for a in self.enterprise.accounts if a.root in ("Income", "Expense")]
+        profit = -sum(balances.get(n, 0) for n in result_accounts if n != "870")
+        # Tax is rounded to whole zloty.
+        due = round(max(0.0, profit) * CIT_RATE - balances.get("870", 0))
+        if due <= 0:
+            return None
+        return self.journal(last, f"CIT advance {year}-{month:02d}", [("870", due, {}), ("227", -due, {})])
+
+    def pay_income_tax(self, day: date) -> list[str]:
+        owed = round(-self.balances().get("227", 0), 2)
+        return self._pay_in_pln({"227": owed}, day, "CIT advance payment") if owed > 0 else []
 
     def _pay_in_pln(self, owed: dict[str, float], day: date, remark: str) -> list[str]:
         """Change enough EUR into PLN, then pay. `owed` maps a liability account to a PLN amount."""
@@ -259,10 +283,9 @@ class Books:
 
     # VAT
 
-    def declare_vat(self, month: int) -> str:
+    def declare_vat(self, year: int, month: int) -> str:
         """Move the month's VAT from the input and output accounts to the settlement account, from the ledger."""
-        first = date(2026, month, 1)
-        last = date(2026, month + 1, 1) - timedelta(days=1) if month < 12 else date(2026, 12, 31)
+        first, last = _month(year, month)
         balances = self.balances(first, last)
         rows = [(n, -balances[n], {}) for n in ("221", "222", "223", "224") if abs(balances.get(n, 0)) >= 0.005]
         net = round(sum(amount for _, amount, _ in rows), 2)

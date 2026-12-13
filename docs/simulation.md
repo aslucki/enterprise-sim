@@ -14,7 +14,9 @@ ERPNext records each event as it occurs, and the same events are written to a lo
 | Mondays | Purchasing | Order up to what covers the supplier's lead time, one week and 10 safety days, in lots of 500 |
 | On the due date | Shipping and invoicing | An order leaves when its whole quantity is in stock |
 | By payment terms | Payments | In EUR, at the NBP rate of the day |
-| Month end, then the 10th | Payroll and overheads | Booked in PLN; EUR is changed to pay them |
+| Month end | Payroll and overheads | Booked in PLN with employee and employer contributions and income tax |
+| 10th, 15th, 20th | Salaries and overheads, ZUS (social and health insurance), payroll income tax | EUR is changed into PLN to pay them |
+| The 20th | Corporate income tax | 19% of the year's profit so far, less earlier advances; taxable profit is taken to equal accounting profit |
 | The 25th | VAT | Last month's output less input VAT is declared and paid; an excess of input VAT carries over |
 
 ## Scenarios
@@ -49,6 +51,18 @@ supplier deliveries, breakdown hours, hours lines waited for parts, and scrap. T
 log at constant EUR: operating profit leaves out exchange differences, and ERPNext's books remain the accounting
 record. The same seed gives every scenario the same customers, so differences come from what was changed.
 
+## Keeping it running
+
+```bash
+uv run opslab advance
+```
+
+brings a booked company up to today: it fetches new exchange rates, replays the run from the beginning to rebuild
+its state (well under a second), checks that the replay matches what was booked, and books only what is new. Run it
+whenever the data should be current, for example once a day from cron. The history lives in `data/runs/erp/`;
+after changing the code, the company definition or the scenario, the replay no longer matches and `advance`
+refuses: reset ERPNext and simulate again.
+
 ## Time
 
 Working days follow the Polish calendar. Shifts start at 06:00, 14:00 and 22:00 and last 7.5 hours; a line
@@ -56,7 +70,7 @@ pauses between them and over weekends. The same seed and scenario give the same 
 
 ## Event log
 
-`data/runs/<run>/events.jsonl` has one JSON object per event: simulated `time`, `activity`, `case` (the order,
+`data/runs/erp/events.jsonl` (runs without ERP: `data/runs/<run>/`) has one JSON object per event: simulated `time`, `activity`, `case` (the order,
 purchase, work order or month it belongs to), `actor`, `data` and the ERP `documents` created. Use it for process
 analysis. ERPNext's own creation timestamps show when a record was written by the computer, not when the event
 happened, and Sales and Purchase Orders carry only a date.
@@ -67,6 +81,7 @@ happened, and Sales and Purchase Orders carry only a date.
 - Overtime, expediting, second suppliers: the company cannot yet react beyond its planning rules.
 - Changeovers between products.
 - Labour and overhead in product cost: stock is valued at materials only.
-- Corporate income tax, depreciation postings (depreciation is paid with other overheads).
+- Fixed assets and depreciation: depreciation is paid in cash with other overheads.
+- Individual payslips: contributions and tax are computed from department averages.
 - A starting order book, receivables or payables: the first weeks of a run are a warm-up.
 - The supplier's invoice arrives with the goods.

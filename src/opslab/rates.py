@@ -7,7 +7,10 @@ from pathlib import Path
 
 import httpx
 
-PATH = Path(__file__).resolve().parents[2] / "reference" / "nbp_eur.csv"
+ROOT = Path(__file__).resolve().parents[2]
+PATH = ROOT / "reference" / "nbp_eur.csv"
+# Written by `opslab advance`, so that keeping the simulator running does not change tracked files.
+LOCAL = ROOT / "data" / "nbp_eur.csv"
 API = "https://api.nbp.pl/api/exchangerates/rates/a/eur/{start}/{end}/?format=json"
 
 
@@ -20,6 +23,7 @@ def fetch(start: date, end: date, path: Path = PATH) -> int:
         response.raise_for_status()
         rows += [(r["effectiveDate"], r["mid"]) for r in response.json()["rates"]]
         start = chunk_end + timedelta(days=1)
+    path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="") as file:
         writer = csv.writer(file, lineterminator="\n")
         writer.writerow(["published", "pln_per_eur"])
@@ -27,9 +31,13 @@ def fetch(start: date, end: date, path: Path = PATH) -> int:
     return len(rows)
 
 
-def load(path: Path = PATH) -> dict[date, float]:
-    with path.open() as file:
-        return {date.fromisoformat(r["published"]): float(r["pln_per_eur"]) for r in csv.DictReader(file)}
+def load(*paths: Path) -> dict[date, float]:
+    published = {}
+    for path in paths or (PATH, LOCAL):
+        if path.exists():
+            with path.open() as file:
+                published |= {date.fromisoformat(r["published"]): float(r["pln_per_eur"]) for r in csv.DictReader(file)}
+    return published
 
 
 def last_covered(published: dict[date, float]) -> date:

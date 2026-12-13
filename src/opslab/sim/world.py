@@ -7,11 +7,12 @@ from datetime import date, datetime, time, timedelta
 
 import simpy
 
-from opslab import economics
+from opslab import economics, rates
 from opslab.profile import Enterprise, Line
 from opslab.sim import policy
-from opslab.sim.calendar import is_working_day, schedule, working_day_from
+from opslab.sim.calendar import is_working_day, months, schedule, working_day_from
 from opslab.sim.scenario import Scenario
+from opslab.sim.taxes import CIT_RATE, payroll
 
 START = date(2026, 1, 1)
 OPENING_CASH = 3_000_000  # EUR
@@ -82,6 +83,9 @@ class World:
         self.time_to_failure = {line: self._next_failure(line) for line in self.lines}
         self.penalties_due = 0.0
         # Domestic VAT by month of invoice. Reverse-charged VAT on imports cancels itself out and never costs cash.
+        # Estimated taxable profit by month, EUR; ERPNext computes the tax itself from its own ledger.
+        self.profit: Counter = Counter()
+        self.published_rates = rates.load()
         self.output_vat: Counter = Counter()
         self.input_vat: Counter = Counter()
 
@@ -143,6 +147,7 @@ class World:
             self.env.process(self.run_line(line))
         self.env.process(self.month_end())
         self.env.process(self.vat_returns())
+        self.env.process(self.cit_advances())
         end = datetime.combine(last_day + timedelta(days=1), time())
         self.env.run(until=(end - datetime.combine(START, time())) / timedelta(minutes=1))
 
@@ -298,6 +303,7 @@ class World:
         good = work.qty - scrap
         self.in_production[work.product] -= work.qty
         self.finished[work.product] += good
+        self.profit[self.now.year, self.now.month] -= scrap * economics.material_cost(self.enterprise, product)
         self.emit("production finished", work.id, line.id, product=work.product, qty=work.qty, scrap=scrap,
                   segments=segments)  # fmt: skip
 
@@ -339,7 +345,7 @@ class World:
 
         def invoice():
             self.emit("supplier invoice booked", case, "finance", supplier=supplier_id)
-            self.input_vat[self.now.month] += payable - value
+            self.input_vat[self.now.year, self.now.month] += payable - value
             paid = working_day_from(self.now.date() + timedelta(days=supplier.payment_days))
             self.later(
                 self.moment(paid, 11),
@@ -377,6 +383,7 @@ class World:
             cost = order.qty * economics.material_cost(self.enterprise, self.products[order.product])
             self.emit("goods shipped", order.id, "logistics", customer=order.customer, product=order.product,
                       qty=order.qty, due=order.due, days_late=late, value=value, material_cost=cost)  # fmt: skip
+            self.profit[self.now.year, self.now.month] += value - cost
             self._penalise(order, late)
             delay = timedelta(minutes=self.chance["timing"].randrange(20, 120))
             self.later(self.now + delay, lambda o=order: self.invoice(o))
@@ -392,7 +399,7 @@ class World:
         value = order.qty * self.products[order.product].price
         payable = value * (1 + DOMESTIC_VAT if customer.country == "PL" else 1)
         self.emit("sales invoice issued", order.id, "finance", customer=customer.id, amount=payable)
-        self.output_vat[self.now.month] += payable - value
+        self.output_vat[self.now.year, self.now.month] += payable - value
         due = self.now.date() + timedelta(days=customer.payment_days)
         rules, chance = self.scenario.payments, self.chance["payments"]
         # Consumers in the web shop pay when they buy.
@@ -414,39 +421,65 @@ class World:
     def vat_returns(self):
         """Each month's VAT is declared and paid by the 25th of the next one. An excess of input VAT carries over."""
         carried = 0.0
-        for month in range(1, 12):
-            due = working_day_from(date(START.year, month + 1, 25))
-            yield self.until(self.moment(due, 9))
-            case = f"VAT-{month:02d}"
-            output, paid_on_purchases = self.output_vat[month], self.input_vat[month]
+        for year, month, following in months(START):
+            yield self.until(self.moment(working_day_from(following.replace(day=25)), 9))
+            case = f"VAT-{year}-{month:02d}"
+            output, paid_on_purchases = self.output_vat[year, month], self.input_vat[year, month]
             net = output - paid_on_purchases - carried
             carried = max(0.0, -net)
-            self.emit("vat return filed", case, "finance", month=month, output=output, input=paid_on_purchases)
+            self.emit(
+                "vat return filed", case, "finance", year=year, month=month, output=output, input=paid_on_purchases
+            )
             if net > 0:
                 self.later(
                     self.now + timedelta(minutes=self.chance["timing"].randrange(30, 180)),
                     lambda c=case, a=net: self.emit("vat paid", c, "finance", amount=a),
                 )
 
+    def cit_advances(self):
+        """Income tax on the year's profit so far, less what was advanced, is due on the 20th of the next month."""
+        advanced = 0.0
+        for year, month, following in months(START):
+            yield self.until(self.moment(working_day_from(following.replace(day=20)), 9))
+            case = f"CIT-{year}-{month:02d}"
+            if month == 1:
+                advanced = 0.0
+            so_far = sum(self.profit[year, m] for m in range(1, month + 1))
+            amount = max(0.0, so_far * CIT_RATE - advanced)
+            advanced += amount
+            self.emit("income tax advance declared", case, "finance", year=year, month=month, amount=amount)
+            if amount:
+                self.later(
+                    self.now + timedelta(minutes=self.chance["timing"].randrange(30, 180)),
+                    lambda c=case, a=amount: self.emit("income tax paid", c, "finance", amount=a),
+                )
+
     def month_end(self):
-        # Monthly amounts in EUR. Depreciation is part of "other" and is treated as paid like the rest.
-        departments = {d.name: d.headcount * d.annual_cost / 12 for d in self.enterprise.departments}
-        other = self.enterprise.company.other_annual_costs / 12
-        costs = {"departments": departments, "other": other}
-        year, month = START.year, START.month
-        while year == START.year:
-            following = date(year + month // 12, month % 12 + 1, 1)
+        """Payroll and overheads are booked on the last working day and paid on their statutory days."""
+        company = self.enterprise.company
+        other = company.other_annual_costs / 12
+        for year, month, following in months(START):
             last = following - timedelta(days=1)
             while not is_working_day(last):
                 last -= timedelta(days=1)
             yield self.until(self.moment(last, 16))
-            case = f"MONTH-{month:02d}"
-            booked = costs | {"penalties": round(self.penalties_due, 2)}
+            case = f"MONTH-{year}-{month:02d}"
+            rate = rates.rate_for(last, self.published_rates)
+            departments = {
+                d.name: payroll(d.headcount * d.annual_cost / 12, d.headcount, rate)
+                for d in self.enterprise.departments
+            }
+            # Depreciation is part of "other" and is treated as paid like the rest.
+            costs = {"departments": departments, "other": other, "penalties": round(self.penalties_due, 2)}
             self.penalties_due = 0.0
-            self.emit("monthly costs booked", case, "finance", costs=booked, stock_eur=self.stock_value())
-            paid = working_day_from(following + timedelta(days=9))
-            self.later(
-                self.moment(paid, 10),
-                lambda c=case, b=booked: self.emit("monthly costs paid", c, "finance", costs=b),
-            )
-            year, month = following.year, following.month
+            employed = sum(d["gross"] + d["employer"] for d in departments.values())
+            self.profit[year, month] -= employed + other + costs["penalties"]
+            self.emit("monthly costs booked", case, "finance", costs=costs, stock_eur=self.stock_value())
+            owed = {key: sum(d[key] for d in departments.values()) for key in ("net", "zus", "pit")}
+            for activity, day, amount in [
+                ("salaries and overheads paid", 10, owed["net"] + other + costs["penalties"]),
+                ("social insurance paid", 15, owed["zus"]),
+                ("payroll tax paid", 20, owed["pit"]),
+            ]:
+                moment = self.moment(working_day_from(following.replace(day=day)), 10)
+                self.later(moment, lambda a=activity, c=case, v=amount: self.emit(a, c, "finance", amount=v))

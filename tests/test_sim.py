@@ -1,14 +1,15 @@
 import json
 from collections import Counter
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 
 from opslab.profile import load
-from opslab.sim.calendar import is_working_day, schedule
+from opslab.sim.calendar import easter, is_working_day, schedule
 from opslab.sim.measures import measure
-from opslab.sim.run import simulate
+from opslab.sim.run import Diverged, simulate
 from opslab.sim.scenario import load_scenario
+from opslab.sim.taxes import payroll
 from opslab.sim.world import World
 
 UNTIL = date(2026, 3, 31)
@@ -156,3 +157,75 @@ def test_each_months_vat_is_paid_the_following_month(years):
         assert event.time.month == event.data["month"] + 1 and event.time.day >= 25
         assert event.data["output"] > 0
     assert paid and all(paid[case].time > filed[case].time for case in paid)
+
+
+def test_payroll_parts_add_up():
+    pay = payroll(100_000, 40, 4.3)
+    assert pay["gross"] + pay["employer"] == pytest.approx(100_000)
+    assert pay["net"] + pay["pit"] + pay["zus"] == pytest.approx(100_000)
+    assert 0 < pay["pit"] < pay["zus"] < pay["net"]
+
+
+def test_income_tax_advances_follow_the_profit_so_far(years):
+    events = years["baseline"].events
+    declared = [e for e in events if e.activity == "income tax advance declared"]
+    assert len(declared) == 10
+    assert all(e.time.day >= 20 and e.time.month == e.data["month"] + 1 for e in declared)
+    profit = years["baseline"].world.profit
+    so_far = sum(profit[m] for m in range(1, 11))
+    assert sum(e.data["amount"] for e in declared) >= 0.19 * so_far - 1
+
+
+class FakeBooks:
+    def __init__(self):
+        self.booked, self.remembered = [], []
+
+    def __call__(self, event):
+        self.booked.append(event.case)
+        return [f"DOC-{event.case}"]
+
+    def remember(self, event, documents):
+        assert documents == [f"DOC-{event.case}"]
+        self.remembered.append(event.case)
+
+
+def test_advancing_books_only_what_is_new(tmp_path):
+    scenario = load_scenario("baseline")
+
+    def go(until: date, resume: bool = False, folder: str = "a"):
+        books = FakeBooks()
+        run = simulate(
+            load(), until, 1, scenario, book=books, log=lambda _: None, runs=tmp_path / folder, resume=resume
+        )
+        return books, run.log.read_text()
+
+    first, _ = go(date(2026, 2, 27))
+    second, continued = go(date(2026, 3, 31), resume=True)
+    at_once, direct = go(date(2026, 3, 31), folder="b")
+    assert second.remembered == first.booked
+    assert first.booked + second.booked == at_once.booked
+    assert continued == direct
+
+
+def test_advancing_refuses_a_changed_history(tmp_path):
+    def go(seed: int, resume: bool):
+        simulate(load(), date(2026, 2, 27), seed, book=FakeBooks(), log=lambda _: None, runs=tmp_path, resume=resume)
+
+    go(1, False)
+    with pytest.raises(Diverged):
+        go(2, True)
+
+
+@pytest.mark.parametrize(("year", "day"), [(2026, date(2026, 4, 5)), (2027, date(2027, 3, 28))])
+def test_easter(year, day):
+    assert easter(year) == day
+
+
+def test_the_company_runs_on_into_the_next_year(monkeypatch):
+    days = (date(2025, 12, 1) + timedelta(days=i) for i in range(600))
+    monkeypatch.setattr("opslab.rates.load", lambda *paths: {d: 4.3 for d in days if d.weekday() < 5})
+    events = []
+    World(load(), seed=1, emit=events.append).run(date(2027, 2, 26))
+    cases = {e.case for e in events}
+    assert {"MONTH-2027-01", "VAT-2026-12", "CIT-2026-12", "VAT-2027-01"} <= cases
+    assert all(is_working_day(e.time.date()) for e in events if e.activity == "sales order received")

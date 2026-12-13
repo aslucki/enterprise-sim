@@ -1,5 +1,7 @@
 import argparse
+import json
 import sys
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -11,7 +13,7 @@ from opslab.erp.book import Booker
 from opslab.erp.client import Client, ErpError
 from opslab.erp.load import Loader
 from opslab.profile import DEFAULT_PATH, load
-from opslab.sim.run import compare, report, simulate
+from opslab.sim.run import RUNS, compare, read_log, report, simulate
 from opslab.sim.scenario import load_scenario
 
 
@@ -38,14 +40,13 @@ def summary(path: Path) -> str:
 
 def last_day(until: date | None) -> date:
     """Ending today keeps ERPNext, which judges "overdue" by the real date, in step with the simulation."""
-    last_rate = rates.last_covered(rates.load())
-    latest = min(last_rate, date(2026, 12, 31))
+    latest = rates.last_covered(rates.load())
     if until is None:
         until = min(date.today(), latest)
         if until < date.today():
-            print(f"note: exchange rates end on {last_rate}; simulating until {until} (see fetch-rates)")
+            print(f"note: exchange rates end on {latest}; simulating until {until} (see fetch-rates)")
     if not date(2026, 1, 1) <= until <= latest:
-        sys.exit(f"error: --until must lie in 2026 and not after {last_rate}, the last day with an exchange rate")
+        sys.exit(f"error: --until must be from 2026-01-01 to {latest}, the last day with an exchange rate")
     return until
 
 
@@ -68,6 +69,31 @@ def run_simulation(args) -> None:
     print(f"\nEvent log: {run.log}")
 
 
+def advance() -> None:
+    folder = RUNS / "erp"
+    if not (folder / "events.jsonl").exists():
+        raise RuntimeError("nothing to continue: run `opslab simulate` first")
+    settings = json.loads((folder / "run.json").read_text())
+    enterprise, client = load(), Client()
+    try:
+        # From the last stored publication on, so that the request is never for an empty period.
+        rates.fetch(max(rates.load(rates.PATH)), date.today(), rates.LOCAL)
+    except httpx.HTTPError as error:
+        print(f"note: could not fetch new exchange rates ({error})")
+    Loader(client, enterprise, log=lambda _: None).exchange_rates()
+    books = Books(client, enterprise)
+    if not books.has_postings():
+        raise RuntimeError("ERPNext is empty: run `opslab simulate` first")
+    already = len(read_log(folder / "events.jsonl"))
+    scenario = load_scenario(settings["scenario"])
+    until = last_day(None)
+    run = simulate(enterprise, until, settings["seed"], scenario, book=Booker(books), resume=True)
+    new = Counter(event.activity for event in run.events[already:])
+    print(f"booked {sum(new.values())} new events up to {until}")
+    for activity, count in sorted(new.items()):
+        print(f"  {count:5}  {activity}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="opslab")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -79,6 +105,7 @@ def main() -> None:
     command.add_argument("--scenario", default="baseline", help="a file in scenarios/")
     command.add_argument("--seed", type=int, default=1, help="the same seed gives the same run")
     command.add_argument("--no-erp", action="store_true", help="only simulate, without ERPNext (seconds)")
+    commands.add_parser("advance", help="book in ERPNext what has happened since the last run, up to today")
     command = commands.add_parser("compare", help="run scenarios side by side, without ERPNext")
     command.add_argument("scenarios", nargs="+")
     command.add_argument("--seeds", type=int, default=5, help="runs to average per scenario")
@@ -103,7 +130,9 @@ def main() -> None:
         print(compare(load(), scenarios, range(1, args.seeds + 1), until, args.since))
     else:
         try:
-            if args.command == "load-erp":
+            if args.command == "advance":
+                advance()
+            elif args.command == "load-erp":
                 Loader(Client(), load()).run()
             else:
                 run_simulation(args)

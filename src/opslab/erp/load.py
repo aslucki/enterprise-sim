@@ -118,6 +118,10 @@ class Loader:
 
     def settings(self) -> None:
         self.erp.update("Currency", self.currency, {"enabled": 1})
+        # The wizard creates the first fiscal year only; the simulation runs on into the next.
+        for year in range(FISCAL_YEAR + 1, max(date.today().year, FISCAL_YEAR) + 2):
+            values = {"year": str(year), "year_start_date": f"{year}-01-01", "year_end_date": f"{year}-12-31"}
+            self.erp.ensure("Fiscal Year", str(year), values)
         for name, selling in ((self.sales_prices, 1), (self.purchase_prices, 0)):
             values = {"price_list_name": name, "currency": self.currency, "selling": selling, "buying": 1 - selling}
             self.erp.ensure("Price List", name, values | {"enabled": 1})
@@ -137,7 +141,7 @@ class Loader:
             r["date"]
             for r in self.erp.list("Currency Exchange", {"from_currency": self.currency}, fields=("name", "date"))
         }
-        day, last = date(FISCAL_YEAR, 1, 1), min(rates.last_covered(published), date(FISCAL_YEAR, 12, 31))
+        day, last = date(FISCAL_YEAR, 1, 1), rates.last_covered(published)
         while day <= last:
             if day.isoformat() not in loaded:
                 self.erp.insert(

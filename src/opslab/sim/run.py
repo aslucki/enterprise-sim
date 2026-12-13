@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from opslab.profile import Enterprise
-from opslab.sim.calendar import is_working_day
+from opslab.sim.calendar import is_working_day, months
 from opslab.sim.measures import measure, table
 from opslab.sim.scenario import Scenario
 from opslab.sim.world import START, Event, World
@@ -27,6 +27,19 @@ def _serialize(value):
     return value.isoformat()
 
 
+class Diverged(RuntimeError):
+    """The replay no longer matches what was booked."""
+
+
+def _record(event: Event) -> dict:
+    record = {"time": event.time, "activity": event.activity, "case": event.case, "actor": event.actor}
+    return json.loads(json.dumps(record | {"data": event.data}, default=_serialize))
+
+
+def read_log(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
 def simulate(
     enterprise: Enterprise,
     until: date,
@@ -35,33 +48,55 @@ def simulate(
     book=None,
     log=print,
     runs: Path | None = RUNS,
+    resume: bool = False,
 ) -> Run:
-    """`book` records each event elsewhere as it happens. Without `runs` nothing is written to disk."""
+    """`book` records each event elsewhere as it happens. Without `runs` nothing is written to disk.
+
+    A booked run lives in one place, `runs/erp`, because there is one ERPNext. With `resume` the same run is
+    replayed from the start: events already in its log are not booked again, only those after them.
+    """
     events: list[Event] = []
+    name = scenario.name if scenario else "calm"
     path = file = month = None
+    done: list[dict] = []
     if runs:
-        name = scenario.name if scenario else "calm"
-        folder = runs / f"{name}-{until}-seed{seed}{'' if book else '-no-erp'}"
+        folder = runs / ("erp" if book else f"{name}-{until}-seed{seed}-no-erp")
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / "events.jsonl"
-        file = path.open("w")
+        if resume:
+            done = read_log(path)
+        elif book:
+            (folder / "run.json").write_text(json.dumps({"scenario": name, "seed": seed}))
+        file = path.open("a" if resume else "w")
 
     def emit(event: Event) -> None:
         nonlocal month
-        if book and event.time.month != month:
-            month = event.time.month
+        position = len(events)
+        events.append(event)
+        if position < len(done):
+            booked = dict(done[position])
+            documents = booked.pop("documents", [])
+            if _record(event) != booked:
+                raise Diverged(
+                    f"replay differs from the booked history at event {position + 1} ({event.time:%Y-%m-%d}): "
+                    "the code, the company definition or the scenario changed. Reset ERPNext and simulate again."
+                )
+            book.remember(event, documents)
+            return
+        if book and (event.time.year, event.time.month) != month:
+            month = event.time.year, event.time.month
             log(f"{event.time:%B %Y}")
         documents = book(event) if book else []
-        events.append(event)
         if file:
-            record = {"time": event.time, "activity": event.activity, "case": event.case, "actor": event.actor}
-            record |= {"data": event.data} | ({"documents": documents} if documents else {})
-            file.write(json.dumps(record, default=_serialize) + "\n")
+            record = _record(event) | ({"documents": documents} if documents else {})
+            file.write(json.dumps(record) + "\n")
             file.flush()
 
     world = World(enterprise, seed, emit, scenario)
     try:
         world.run(until)
+        if len(events) < len(done):
+            raise Diverged(f"ERPNext already holds history after {until}")
     finally:
         if file:
             file.close()
@@ -72,10 +107,14 @@ def report(run: Run, until: date) -> str:
     """Month by month, so that the start-up weeks of a run are visible for what they are."""
     enterprise = run.world.enterprise
     columns = {}
-    for month in range(1, until.month + 1):
-        first = date(START.year, month, 1)
-        last = min(until, date(first.year + month // 12, month % 12 + 1, 1) - timedelta(days=1))
-        columns[f"{first:%b}"] = measure(enterprise, run.events, last, first)
+    for year, month, following in months(START):
+        first = date(year, month, 1)
+        if first > until:
+            break
+        label = f"{first:%b}" if until.year == START.year else f"{first:%b %y}"
+        columns[label] = measure(enterprise, run.events, min(until, following - timedelta(days=1)), first)
+    # A terminal holds about a year of columns.
+    columns = dict(list(columns.items())[-12:])
     columns["total"] = measure(enterprise, run.events, until)
     days = sum(is_working_day(START + timedelta(days=i)) for i in range((until - START).days + 1))
     lines = ["Line utilization"]

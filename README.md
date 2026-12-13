@@ -47,6 +47,7 @@ not duplicated, and records removed from the files are left in place. To start o
 uv run opslab simulate                                 # 1 January 2026 to today, booked in ERPNext (about 10 minutes)
 uv run opslab simulate --no-erp --scenario motor-crisis  # the same without ERPNext, in seconds
 uv run opslab compare calm baseline motor-crisis       # measures side by side
+uv run opslab advance                                  # book what happened since the last run, up to today
 ```
 
 A run that books into ERPNext needs one without postings: `infra/erpnext/reset.sh` empties it (containers keep

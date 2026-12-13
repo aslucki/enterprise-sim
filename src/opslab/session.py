@@ -8,10 +8,7 @@ import asyncio
 import time
 from datetime import datetime
 
-from asyncua import Client as OpcClient
-from asyncua import ua
-
-from opslab import factory, opcua
+from opslab import factory, historian, opcua
 from opslab.advance import FOLDER, advance
 from opslab.erp.client import Client
 from opslab.mes import live, sync
@@ -58,38 +55,31 @@ class Counts:
         return taken
 
 
-async def _count(counts: Counts, watched: list[str], alive, every: float, flush, show) -> None:
-    """Read the PLC once a second: add up what comes off the line and pass on whatever changed."""
+async def _follow(counts: Counts, watched: list[str], alive, every: float, flush, show, record) -> None:
+    """Add up what comes off the line, pass on what changed, and report every few minutes."""
     due = time.monotonic() + every
-    last: dict = {}
-    while alive():
-        try:
-            async with OpcClient(opcua.DEFAULT_URL) as client:
-                nodes = {str(n.nodeid.Identifier): n for n in await opcua._variables(client.nodes.objects)}
-                missing = [name for name in (*COUNTERS, *watched) if name not in nodes]
-                if missing:
-                    print(f"the PLC does not publish {', '.join(missing)}")
-                    return
-                while alive():
-                    values = {}
-                    for name in (*COUNTERS, *watched):
-                        value = await nodes[name].read_data_value(raise_on_bad_status=False)
-                        if value.StatusCode.is_good():  # out of service while the simulation is stopped
-                            values[name] = value.Value.Value
-                    if all(name in values for name in COUNTERS):
-                        counts.read(*(int(values[name]) for name in COUNTERS))
-                        print(f"\r3D line: {counts.good} good, {counts.bad} bad since the last report ", end="")
-                    changed = {n: v for n, v in values.items() if n in watched and last.get(n) != v}
-                    if changed:
-                        show(changed)
-                        last.update(changed)
-                    if time.monotonic() >= due:
-                        print()
-                        flush()
-                        due = time.monotonic() + every
-                    await asyncio.sleep(1)
-        except (OSError, TimeoutError, ua.UaError, ConnectionError):
-            await asyncio.sleep(1)
+    reporting: asyncio.Task | None = None
+    shown: dict = {}
+
+    def tick(values: dict, changes: list) -> None:
+        nonlocal due, reporting
+        record(changes)
+        if all(name in values for name in COUNTERS):
+            counts.read(*(int(values[name]) for name in COUNTERS))
+            print(f"\r3D line: {counts.good} good, {counts.bad} bad since the last report ", end="")
+        changed = {n: v for n, v in values.items() if n in watched and shown.get(n) != v}
+        if changed:
+            show(changed)
+            shown.update(changed)
+        if time.monotonic() >= due and (reporting is None or reporting.done()):
+            print()
+            # Booking takes a while; aside, so that nothing the line does meanwhile is missed.
+            reporting = asyncio.create_task(asyncio.to_thread(flush, *counts.take()))
+            due = time.monotonic() + every
+
+    await opcua.listen(opcua.DEFAULT_URL, alive, tick)
+    if reporting:
+        await reporting
 
 
 def run(line_id: str, minutes: float) -> None:
@@ -114,10 +104,9 @@ def run(line_id: str, minutes: float) -> None:
         except Exception as error:  # the live view is extra: counting and booking go on without it
             print(f"\nlive view: {error}")
 
-    def flush() -> None:
+    def flush(good: int, bad: int) -> None:
         nonlocal since
         order = order_on_line(read_log(FOLDER / "events.jsonl"), line_id)
-        good, bad = counts.take()
         now = datetime.now().replace(microsecond=0)
         if now <= since:
             return
@@ -140,11 +129,12 @@ def run(line_id: str, minutes: float) -> None:
     print("Accept opening the project, switch on OPC UA publishing if it is off, and press Play.")
     print(f"Units are recorded every {minutes:g} minutes and when you close the window.")
     try:
-        asyncio.run(_count(counts, watched, lambda: app.poll() is None, minutes * 60, flush, show))
+        record = historian.Recorder(line_id)
+        asyncio.run(_follow(counts, watched, lambda: app.poll() is None, minutes * 60, flush, show, record))
     except KeyboardInterrupt:
         app.terminate()
     finally:
         print()
-        flush()
+        flush(*counts.take())
         show({tag["address"]: 0 for tag in live.tags(line) if tag["signal"] == "state"})  # idle: nobody watches it now
         print(f"{line_id} is handed back to the simulator.")

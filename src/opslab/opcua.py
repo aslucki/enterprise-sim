@@ -1,8 +1,13 @@
 """Show the variables of an OPC UA server in the terminal. A browser cannot speak opc.tcp."""
 
 import asyncio
+import logging
+from datetime import UTC, datetime
 
 from asyncua import Client, Node, ua
+
+# When the window closes the library reports the lost connection with tracebacks; we handle that ourselves.
+logging.getLogger("asyncua").setLevel(logging.CRITICAL)
 
 DEFAULT_URL = "opc.tcp://127.0.0.1:4843"  # where the desktop app publishes a PLC program's variables
 
@@ -40,17 +45,52 @@ async def _watch(url: str, every: float, once: bool, alive=lambda: True) -> None
             await asyncio.sleep(every)
 
 
-def follow(url: str, alive, every: float = 1.0) -> None:
-    """Show the variables whenever a server is there, for as long as `alive()` says to go on."""
+class _Changes:
+    """What the server reports between two ticks, and the latest good value of every variable."""
 
-    async def run():
-        while alive():
-            try:
-                await _watch(url, every, once=False, alive=alive)
-            except (OSError, TimeoutError, ua.UaError, ConnectionError):
-                await asyncio.sleep(every)
+    def __init__(self, names: dict):
+        self.names = names
+        self.latest: dict = {}
+        self.pending: list = []
 
-    asyncio.run(run())
+    def datachange_notification(self, node: Node, value, data) -> None:
+        name = self.names[node.nodeid]
+        reported = data.monitored_item.Value
+        if not reported.StatusCode.is_good():  # out of service while the simulation is stopped
+            self.latest.pop(name, None)
+            return
+        stamp = reported.SourceTimestamp
+        stamp = stamp.replace(tzinfo=UTC) if stamp else datetime.now(UTC)
+        self.latest[name] = value
+        self.pending.append((stamp, name, value))
+
+
+async def listen(url: str, alive, on_tick, every: float = 0.5, prefix: str = "Main.") -> None:
+    """Subscribe to a program's variables whenever a server is there, for as long as `alive()` says to go on.
+
+    Each tick calls `on_tick(latest values, changes since the last tick as (time, name, value))`.
+    """
+    while alive():
+        try:
+            async with Client(url) as client:
+                nodes = await _variables(client.nodes.objects)
+                names = {n.nodeid: str(n.nodeid.Identifier) for n in nodes}
+                wanted = [n for n in nodes if names[n.nodeid].startswith(prefix)]
+                changes = _Changes(names)
+                subscription = await client.create_subscription(100, changes)
+                await subscription.subscribe_data_change(wanted, queuesize=100)
+                while alive():
+                    await asyncio.sleep(every)
+                    await client.check_connection()
+                    taken, changes.pending = changes.pending, []
+                    on_tick(changes.latest, taken)
+        except (OSError, TimeoutError, ua.UaError, ConnectionError):
+            await asyncio.sleep(every)
+
+
+def table(values: dict) -> str:
+    width = max(map(len, values), default=0)
+    return "\n".join(f"{name:{width}}  {value}" for name, value in sorted(values.items()))
 
 
 def watch(url: str, every: float = 1.0, once: bool = False) -> None:

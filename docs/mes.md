@@ -53,4 +53,4 @@ minute of running.
   `Fault5`).
 - OpenMES records events at the time they arrive, so it only follows the line from now on. The history since January
   stays as the simulation booked it.
-- OpenMES is not a historian: it keeps states, events and counts, not every signal.
+- OpenMES is not a historian: it keeps states, events and counts. The [historian](historian.md) keeps every signal.

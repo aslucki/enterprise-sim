@@ -66,6 +66,10 @@ Line L2 also runs as a physical simulation with its own PLC program and OPC UA: 
 ERPNext's open work orders for L2 go to OpenMES, a separate MES, and `uv run opslab line L2 --live` makes them on the
 3D line, with quantities appearing in both as it runs: see [docs/mes.md](docs/mes.md).
 
+## Historian
+
+The 3D line's signals are kept in TimescaleDB and charted in Grafana: see [docs/historian.md](docs/historian.md).
+
 ## Layout
 
 | Path | Content |

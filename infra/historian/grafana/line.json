@@ -1,0 +1,221 @@
+{
+ "uid": "line",
+ "title": "Line historian",
+ "schemaVersion": 39,
+ "refresh": "5s",
+ "time": {
+  "from": "now-15m",
+  "to": "now"
+ },
+ "templating": {
+  "list": [
+   {
+    "name": "line",
+    "type": "custom",
+    "query": "L2",
+    "current": {
+     "text": "L2",
+     "value": "L2"
+    }
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 1,
+   "title": "Stations: green working, grey waiting, yellow blocked, orange jammed, red fault",
+   "type": "state-timeline",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "historian"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 9
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "historian"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT time, value AS \"station 1\" FROM signals WHERE line = '$line' AND tag = 'Main.State1' AND $__timeFilter(time) ORDER BY time",
+     "format": "time_series",
+     "refId": "A"
+    },
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "historian"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT time, value AS \"station 2\" FROM signals WHERE line = '$line' AND tag = 'Main.State2' AND $__timeFilter(time) ORDER BY time",
+     "format": "time_series",
+     "refId": "B"
+    },
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "historian"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT time, value AS \"station 3\" FROM signals WHERE line = '$line' AND tag = 'Main.State3' AND $__timeFilter(time) ORDER BY time",
+     "format": "time_series",
+     "refId": "C"
+    },
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "historian"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT time, value AS \"station 4\" FROM signals WHERE line = '$line' AND tag = 'Main.State4' AND $__timeFilter(time) ORDER BY time",
+     "format": "time_series",
+     "refId": "D"
+    },
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "historian"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT time, value AS \"station 5\" FROM signals WHERE line = '$line' AND tag = 'Main.State5' AND $__timeFilter(time) ORDER BY time",
+     "format": "time_series",
+     "refId": "E"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "waiting",
+         "color": "#6e7681"
+        },
+        "1": {
+         "text": "working",
+         "color": "#2da44e"
+        },
+        "2": {
+         "text": "blocked",
+         "color": "#d4a72c"
+        },
+        "3": {
+         "text": "fault",
+         "color": "#cf222e"
+        },
+        "4": {
+         "text": "jammed",
+         "color": "#e16f24"
+        }
+       }
+      }
+     ],
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "fillOpacity": 85,
+      "lineWidth": 0
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "value": null,
+        "color": "#6e7681"
+       },
+       {
+        "value": 1,
+        "color": "#2da44e"
+       },
+       {
+        "value": 2,
+        "color": "#d4a72c"
+       },
+       {
+        "value": 3,
+        "color": "#cf222e"
+       },
+       {
+        "value": 4,
+        "color": "#e16f24"
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "showValue": "never",
+    "mergeValues": true,
+    "legend": {
+     "showLegend": false
+    }
+   }
+  },
+  {
+   "id": 2,
+   "title": "Units: fed, good, rejected",
+   "type": "timeseries",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "historian"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 9,
+    "w": 24,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "historian"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT time, value AS \"fed\" FROM signals WHERE line = '$line' AND tag = 'Main.Fed' AND $__timeFilter(time) ORDER BY time",
+     "format": "time_series",
+     "refId": "A"
+    },
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "historian"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT time, value AS \"good\" FROM signals WHERE line = '$line' AND tag = 'Main.Good' AND $__timeFilter(time) ORDER BY time",
+     "format": "time_series",
+     "refId": "B"
+    },
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "historian"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT time, value AS \"rejected\" FROM signals WHERE line = '$line' AND tag = 'Main.Rejected' AND $__timeFilter(time) ORDER BY time",
+     "format": "time_series",
+     "refId": "C"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "lineInterpolation": "stepAfter",
+      "showPoints": "never",
+      "spanNulls": true
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  }
+ ]
+}

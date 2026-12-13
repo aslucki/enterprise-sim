@@ -1,0 +1,46 @@
+# Historian: every value the line's PLC publishes, over time, in TimescaleDB, with Grafana to look at it. Reachable
+# from this machine only; passwords from .env (see setup.sh). Not for production.
+name: opslab-historian
+
+services:
+  db:
+    image: timescale/timescaledb@sha256:844aeb5302947ea03687b2d36e385632095b1aaf5c13ecea5380b25856ea33bc
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: historian
+      POSTGRES_USER: historian
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run setup.sh}
+    ports:
+      - "127.0.0.1:${HISTORIAN_PORT:-5433}:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, "psql -h 127.0.0.1 -U historian -d historian -c 'select 1 from signals limit 1'"]
+      interval: 3s
+      retries: 40
+
+  grafana:
+    # 12.3.0
+    image: grafana/grafana@sha256:70d9599b186ce287be0d2c5ba9a78acb2e86c1a68c9c41449454d0fc3eeb84e8
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${ADMIN_PASSWORD:?run setup.sh}
+      GF_USERS_DEFAULT_THEME: dark
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/line.json
+      DB_PASSWORD: ${DB_PASSWORD:?run setup.sh}
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./grafana/datasource.yaml:/etc/grafana/provisioning/datasources/historian.yaml:ro
+      - ./grafana/dashboards.yaml:/etc/grafana/provisioning/dashboards/historian.yaml:ro
+      - ./grafana/line.json:/etc/grafana/dashboards/line.json:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db:

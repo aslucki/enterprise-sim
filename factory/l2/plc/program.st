@@ -86,8 +86,10 @@ PROGRAM Main
     Push : BOOL;
     Tested : DINT;
     Failed : DINT;
+    Clock : DINT;      (* simulated time since Play in milliseconds, for the historian *)
   END_VAR
   VAR
+    Running : TON;
     S1, S2, S3, S4, S5 : Station;
     Busy1, Busy2, Busy3, Busy4, Busy5 : BOOL;  (* a unit is at the station or on its way there *)
     FedBefore : DINT;
@@ -98,6 +100,9 @@ PROGRAM Main
     Pushing : TP;
     Pushed : F_TRIG;
   END_VAR
+
+  Running(IN := TRUE, PT := T#10000h);
+  Clock := TIME_TO_DINT(Running.ET);
 
   (* One new unit whenever the first station is free. *)
   IF Fed <> FedBefore THEN

@@ -1,4 +1,5 @@
 import argparse
+import asyncio
 import subprocess
 import sys
 from datetime import date, datetime
@@ -6,7 +7,7 @@ from pathlib import Path
 
 import httpx
 
-from opslab import economics, factory, measure, opcua, rates, session
+from opslab import economics, factory, historian, measure, opcua, rates, session
 from opslab.advance import advance
 from opslab.erp.actions import Books
 from opslab.erp.book import Booker
@@ -163,8 +164,15 @@ def main() -> None:
             sys.exit(f"error: {error}")
         print("Accept opening the project and press Play. Signals appear here once OPC UA publishing is on:")
         print("Simulation > Controller Properties > Publish the program's variables (remembered afterwards).")
+        record = historian.Recorder(args.line)
+
+        def show(values: dict, changes: list) -> None:
+            record(changes)
+            if changes:
+                print("\033[2J\033[H" + opcua.table(values), flush=True)
+
         try:
-            opcua.follow(opcua.DEFAULT_URL, alive=lambda: app.poll() is None)
+            asyncio.run(opcua.listen(opcua.DEFAULT_URL, lambda: app.poll() is None, show))
         except KeyboardInterrupt:
             app.terminate()
     elif args.command == "measure":

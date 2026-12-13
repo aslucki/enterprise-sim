@@ -24,9 +24,10 @@ def test_headcount(enterprise):
     assert total == pytest.approx(enterprise.company.targets.headcount, abs=10)
 
 
-def test_operators_match_line_crews(enterprise):
+def test_more_operators_are_employed_than_the_lines_have_positions(enterprise):
     operators = sum(d.direct_operators for d in enterprise.departments)
-    assert operators == sum(line.crew * line.shifts for line in enterprise.lines)
+    positions = sum(line.crew * line.shifts for line in enterprise.lines)
+    assert 1.05 * positions <= operators <= 1.2 * positions
 
 
 def test_lines_are_tight_but_feasible(enterprise):

@@ -101,6 +101,13 @@ class Booker:
                 return books.receive(order, data["rejected"], at, data.get("delivered"))
             case "delivery delayed" | "delivery expedited":
                 return []
+            case "staffing":
+                return []
+            case "employee left":
+                books.left(data["name"], at)
+                return []
+            case "employee hired":
+                name = books.hired(data["name"], data["department"], at)
             case "forecast issued":
                 name = books.forecast(data["items"], at)
             case "supplier invoice booked":

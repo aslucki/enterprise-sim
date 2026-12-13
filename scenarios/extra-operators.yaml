@@ -1,0 +1,4 @@
+# Baseline, employing more operators than usual to cover absences and leavers.
+extends: baseline
+policy:
+  extra_operators: 0.06

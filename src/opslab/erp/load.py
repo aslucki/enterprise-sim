@@ -8,6 +8,7 @@ from opslab import rates
 from opslab.chart import erpnext_tree
 from opslab.erp.client import Client
 from opslab.profile import Enterprise
+from opslab.sim.staff import opening_staff
 
 ABBR = "HDS"
 BOOK_CURRENCY = "PLN"
@@ -69,6 +70,7 @@ class Loader:
             self.lines,
             self.boms,
             self.quality_and_maintenance,
+            self.staff,
         ):
             self.log(step.__name__.replace("_", " "))
             step()
@@ -225,21 +227,16 @@ class Loader:
             for station in line.stations:
                 values = {"workstation_name": station_name(station), "production_capacity": 1}
                 self.erp.ensure("Workstation", station_name(station), values)
-        for department in self.enterprise.departments:
-            for name in department.technicians:
-                if not self.erp.list("Employee", {"employee_name": name}):
-                    first, last = name.split(" ", 1)
-                    self.erp.insert(
-                        "Employee",
-                        {
-                            "first_name": first,
-                            "last_name": last,
-                            "company": self.company,
-                            "gender": "Prefer not to say",
-                            "date_of_birth": "1990-01-01",
-                            "date_of_joining": "2020-01-01",
-                        },
-                    )
+
+    def staff(self) -> None:
+        names = {d.id: d.name for d in self.enterprise.departments}
+        for name in names.values():
+            values = {"department_name": name, "company": self.company}
+            self.erp.ensure("Department", f"{name} - {ABBR}", values)
+        known = {r["employee_name"] for r in self.erp.list("Employee", {"company": self.company}, ("employee_name",))}
+        for name, department in opening_staff(self.enterprise):
+            if name not in known:
+                self.erp.insert("Employee", employee(self.company, name, names[department], "2020-01-01"))
 
     def _payment_terms(self, days: int) -> str:
         name = f"Net {days}"
@@ -381,6 +378,20 @@ class Loader:
                     "docstatus": 1,
                 },
             )
+
+
+def employee(company: str, name: str, department: str, joined: str) -> dict:
+    """An employee record. Only the name and department mean anything; ERPNext insists on the rest."""
+    first, last = name.split(" ", 1)
+    return {
+        "first_name": first,
+        "last_name": last,
+        "company": company,
+        "department": f"{department} - {ABBR}",
+        "gender": "Prefer not to say",
+        "date_of_birth": "1990-01-01",
+        "date_of_joining": joined,
+    }
 
 
 def chart_csv(enterprise: Enterprise) -> bytes:

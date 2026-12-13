@@ -1,0 +1,4 @@
+# Baseline, with nobody asked to work overtime.
+extends: baseline
+policy:
+  overtime_limit: 0

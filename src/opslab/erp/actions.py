@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 
 from opslab import economics, rates
 from opslab.erp.client import Client
-from opslab.erp.load import ABBR, UNITS, station_name, tax_category
+from opslab.erp.load import ABBR, UNITS, employee, station_name, tax_category
 from opslab.profile import Enterprise
 from opslab.sim.taxes import CIT_RATE
 
@@ -182,6 +182,16 @@ class Books:
             "valid_from": at.date().isoformat(),
         }
         return self.erp.insert("Item Price", values)["name"]
+
+    def hired(self, name: str, department: str, at: datetime) -> str:
+        names = {d.id: d.name for d in self.enterprise.departments}
+        values = employee(self.company, name, names[department], at.date().isoformat())
+        return self.erp.insert("Employee", values)["name"]
+
+    def left(self, name: str, at: datetime) -> None:
+        found = self.erp.list("Employee", {"company": self.company, "employee_name": name})
+        values = {"status": "Left", "relieving_date": at.date().isoformat()}
+        self.erp.update("Employee", found[0]["name"], values)
 
     def forecast(self, items: list, at: datetime) -> str:
         """The demand planning expects, week by week."""
@@ -502,7 +512,9 @@ class Books:
 
     def downtime(self, station: str, since: datetime, until: datetime, planned: bool, case: str) -> str:
         if not self._technicians:
-            self._technicians = sorted(row["name"] for row in self.erp.list("Employee", {"company": self.company}))
+            names = [n for d in self.enterprise.departments for n in d.technicians]
+            found = self.erp.list("Employee", {"company": self.company, "employee_name": ["in", names]})
+            self._technicians = sorted(row["name"] for row in found)
         values = {
             "company": self.company,
             "workstation": self.stations[station],

@@ -1,0 +1,5 @@
+# Baseline in a tight labour market: more people leave and successors take longer to find.
+extends: baseline
+staff:
+  turnover: {manufacturing: 0.3, logistics: 0.3, other: 0.15}
+  recruit_days: [75, 150]

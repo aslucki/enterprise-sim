@@ -35,7 +35,8 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
             "maintenance_hours",
         ]
         + ["waiting_hours", "late_deliveries", "cash", "quotations", "won", "lost", "list_value"]
-        + ["expedited", "second_orders", "urgency_cost", "short_deliveries", "freight"],
+        + ["expedited", "second_orders", "urgency_cost", "short_deliveries", "freight"]
+        + ["leavers", "hires", "overtime", "weeks", "filled", "lines_cover"],
         0.0,
     )
     stock, days_late = [], []
@@ -70,6 +71,15 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
                 total["second_orders"] += 1
                 total["urgency_cost"] += data["premium"]
                 total["materials"] += data["premium"]
+            case "employee left" if inside:
+                total["leavers"] += 1
+            case "employee hired" if inside:
+                total["hires"] += 1
+            case "staffing" if inside:
+                total["weeks"] += 1
+                total["overtime"] += data["overtime_eur"]
+                total["filled"] += data["filled"]["manufacturing"]
+                total["lines_cover"] += data["cover"]["manufacturing"]
             case "goods received" if inside:
                 total["short_deliveries"] += bool(data.get("more"))
                 total["late_deliveries"] += bool(data["days_late"])
@@ -112,6 +122,8 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
     result = dict(total)
     decided = total["won"] + total["lost"]
     result["win_rate"] = total["won"] / decided if decided else float("nan")
+    for key in ("filled", "lines_cover"):
+        result[key] = total[key] / total["weeks"] if total["weeks"] else 1.0
     result["price_level"] = total["revenue"] / total["list_value"] if total["list_value"] else float("nan")
     for name in SEGMENTS:
         wanted = [(case, d) for case, (s, d) in due.items() if s == name and since <= d <= until]
@@ -155,6 +167,11 @@ ROWS = [
     ("second_orders", "Orders to second suppliers", "{:.0f}"),
     ("urgency_cost", "Express and second source, EUR k", "{:.0f}"),
     ("waiting_hours", "Hours waiting for parts", "{:.0f}"),
+    ("filled", "Line positions filled", "{:.1%}"),
+    ("lines_cover", "with overtime", "{:.1%}"),
+    ("overtime", "Overtime cost, EUR k", "{:.0f}"),
+    ("leavers", "People who left", "{:.0f}"),
+    ("hires", "People hired", "{:.0f}"),
     ("scrapped", "Units scrapped, thousand", "{:.1f}"),
     ("rejected", "Parts rejected on receipt, thousand", "{:.1f}"),
     ("nonconformities", "Nonconformity reports", "{:.0f}"),
@@ -174,6 +191,7 @@ SCALE = {
     "rejected": 1e-3,
     "claims": 1e-3,
     "urgency_cost": 1e-3,
+    "overtime": 1e-3,
 }
 
 

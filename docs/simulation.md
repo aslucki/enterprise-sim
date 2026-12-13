@@ -21,6 +21,7 @@ ERPNext records each event as it occurs, and the same events are written to a lo
 | Mondays | Purchasing | Order up to what the forecast needs for the supplier's lead time, one week and 10 safety days, in lots of 500 |
 | Every working day | Shortage check | A part that would run out before its delivery is bought from a second supplier, if it has one |
 | Monthly | Forecast | What the company expects to sell in each of the next 12 weeks |
+| Mondays | Staffing | Who has left, who is off, and how much of each department's work the rest can do |
 | On the due date | Shipping and invoicing | An order leaves when its whole quantity is in stock |
 | By payment terms | Payments | In EUR, at the NBP rate of the day |
 | Month end | Payroll and overheads | Booked in PLN with employee and employer contributions and income tax |
@@ -49,7 +50,8 @@ uv run opslab compare baseline quote-higher hold-prices
 
 ## What ERPNext holds
 
-Opportunities and quotations, lost ones with their reason and competitor, and contract prices after a review.
+Employees, with the date each joined and left (absences are only in the event log: leave records would need
+Frappe's separate HR application). Opportunities and quotations, lost ones with their reason and competitor, and contract prices after a review.
 Orders, deliveries, receipts, invoices, payments and journal entries; work orders with job cards; a Quality
 Inspection for every part received and every finished work order; Non Conformance reports; customer complaints as
 Issues; breakdowns and preventive maintenance of stations as Downtime Entries. ERPNext stamps some fields of
@@ -71,6 +73,9 @@ A file in [scenarios/](../scenarios/) says what goes wrong and which rules the c
 | `average-planning` | Baseline, buying parts by the annual average instead of the forecast |
 | `express` | Baseline, also paying for express transport |
 | `motor-crisis-no-reaction` | The motor crisis without turning to the second supplier |
+| `labour-shortage` | Baseline, with more people leaving and successors harder to find |
+| `no-overtime` | Baseline, with nobody asked to work overtime |
+| `extra-operators` | Baseline, employing 6% more operators |
 | `l2-no-jams` | Baseline, with the gear motor line free of uneven times and jams: what they cost over a year |
 
 Disruptions available: causes of defects that last (above), short deliveries, demand drifting from the forecast, late supplier deliveries (as often as each supplier's
@@ -95,6 +100,28 @@ normal year, though it helps the OEM in a crisis. To see what each is worth:
 ```bash
 uv run opslab compare baseline express average-planning
 uv run opslab compare motor-crisis motor-crisis-no-reaction
+```
+
+## People
+
+Staff are simulated as capacity. People are off sick (more in winter) or on leave (more in summer), some leave the
+company, and a successor takes weeks to find and a month to learn the job. The plant employs more operators than its
+lines have positions, to cover normal absence. What the people at work cannot do is partly made up by overtime, up to
+a limit and at half as much again per hour. What is still missing has an effect:
+
+| Short of | Effect |
+|---|---|
+| Line operators | Lines run slower |
+| Quality staff | Inspections catch less, corrective actions take longer |
+| Maintenance technicians | Repairs and services take longer |
+| Sales | Quotations are answered later |
+| Procurement | Purchase orders go out later |
+| Warehouse | Some shipments wait |
+
+Management, finance, product development, HR and IT only cost money. Absence and turnover rates are invented.
+
+```bash
+uv run opslab compare baseline labour-shortage no-overtime extra-operators
 ```
 
 ## Quality and traceability
@@ -192,7 +219,7 @@ happened, and Sales and Purchase Orders carry only a date.
 - Forecasts for suppliers, capacity planning from the forecast, building stock ahead of a season.
 - Rework and acceptance by concession; extra inspection cost; blocking suspect stock after a complaint.
 - The engineers' time and the price of a corrective action; preventive actions.
-- Overtime: the company cannot yet add capacity.
+- Individual skills, shift rosters, temporary workers, pay rises, sick pay rules.
 - Changeovers between products.
 - Labour and overhead in product cost: stock is valued at materials only.
 - Fixed assets and depreciation: depreciation is paid in cash with other overheads.

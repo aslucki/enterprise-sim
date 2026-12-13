@@ -79,7 +79,21 @@ class Penalties(Record):
     claim: dict[str, float] = {}  # EUR per customer complaint, by segment
 
 
+class Staffing(Record):
+    sick_rate: float = 0  # share of people off sick on average
+    sick_season: list[float] = Field(default=[1.0] * 12, min_length=12, max_length=12)
+    holidays: list[float] = Field(default=[0.0] * 12, min_length=12, max_length=12)  # share on leave, by month
+    absence_spread: float = 0  # week to week
+    turnover: dict[str, float] = {}  # share leaving in a year, by department; "other" for the rest
+    recruit_days: tuple[int, int] = (30, 90)  # from someone leaving to the successor starting
+    training_days: int = 30
+    training_productivity: float = 0.6
+    recruitment_cost: float = 0.15  # of a year's cost of the post
+
+
 class Policy(Record):
+    overtime_limit: float = 0.08  # extra time people can be asked to work, as a share of their normal hours
+    extra_operators: float = 0  # hired above the establishment, as a share of the direct operators
     planning: Literal["forecast", "average"] = "forecast"  # what purchasing expects to need
     expedite: bool = False  # pay for faster transport when a part is about to run out
     second_source: bool = True  # buy from the dearer second supplier when the first would be too late
@@ -102,6 +116,7 @@ class Policy(Record):
 class Scenario(Record):
     name: str = "calm"
     demand: Demand = Demand()
+    staff: Staffing = Staffing()
     sales: Sales = Sales()
     supply: Supply = Supply()
     production: Production = Production()

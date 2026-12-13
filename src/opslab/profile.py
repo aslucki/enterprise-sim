@@ -173,6 +173,8 @@ class Enterprise(Record):
     parts: list[Part]
     customers: list[Customer]
     competitors: list[Competitor]
+    first_names: list[str]
+    last_names: list[str]
     accounts: list[Account]
     account_defaults: dict[str, str]
 

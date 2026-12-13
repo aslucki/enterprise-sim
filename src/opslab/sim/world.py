@@ -14,6 +14,7 @@ from opslab.sim import policy, problems, sales
 from opslab.sim.calendar import is_working_day, months, schedule, working_day_from
 from opslab.sim.handover import Handover
 from opslab.sim.scenario import Scenario
+from opslab.sim.staff import OPERATORS, Staff
 from opslab.sim.taxes import CIT_RATE, payroll
 
 START = date(2026, 1, 1)
@@ -95,6 +96,7 @@ class World:
                 "quality",
                 "complaints",
                 "actions",
+                "logistics",
             ]
         } | {line.id: random.Random(f"{seed}-{line.id}") for line in enterprise.lines}
         self.emit_event = emit
@@ -161,7 +163,19 @@ class World:
         self.level = dict.fromkeys(self.products, 1.0)  # demand against the plan, as observed
         self.recent = Counter()  # ordered last week by all but the OEM
         self.demand_level = dict.fromkeys(self.products, 0.0)  # how far true demand has drifted
+        self.staff = Staff(
+            enterprise,
+            self.scenario.staff,
+            self.scenario.policy.overtime_limit,
+            self.scenario.policy.extra_operators,
+            seed,
+            START,
+        )
+        self.cover = dict.fromkeys((d.id for d in enterprise.departments), 1.0)  # share of each one's work done
+        self.overtime_due: Counter = Counter()
+        self.recruiting_due = 0.0
         self.open_deliveries: dict[str, Delivery] = {}
+        self.held = Counter()  # decided, not yet ordered
         self.freight_due = 0.0
         self.claims_due = 0.0
         self.sales_orders: list[SalesOrder] = []
@@ -210,6 +224,9 @@ class World:
         """Simulate to the end of `last_day`, or to `stop` if that comes first."""
         self.emit("opening balances", "OPEN", "finance", cash_eur=OPENING_CASH, parts=dict(self.part_stock),
                   finished={p: q for p, q in self.finished.items() if q}, stock_eur=self.stock_value())  # fmt: skip
+        for name, department in self.staff.extra:
+            self.hire(name, department)
+        self.env.process(self.daily(6, self.staffing, weekday=0))
         self.env.process(self.demand())
         self.env.process(self.enquiries())
         self.env.process(self.price_reviews())
@@ -228,6 +245,30 @@ class World:
         end = datetime.combine(last_day + timedelta(days=1), time())
         end = min(end, stop) if stop else end
         self.env.run(until=(end - datetime.combine(START, time())) / timedelta(minutes=1))
+
+    # People
+
+    def staffing(self) -> None:
+        """Every Monday: who has left, and how much of each department's work the people at hand can do."""
+        for person, days in self.staff.leavers():
+            self.emit("employee left", person.name, "HR", name=person.name, department=person.department)
+            day = working_day_from(self.now.date() + timedelta(days=days))
+            post = person.department
+            self.later(self.moment(day, 8), lambda d=post: self.hire(self.staff.next_name(), d))
+        week = self.staff.week(self.now.date())
+        self.cover = week.cover
+        for department, cost in week.overtime_eur.items():
+            self.overtime_due[department] += cost
+        self.emit("staffing", f"WEEK-{self.now.date().isoformat()}", "HR", employed=week.employed,
+                  present=week.present, filled={k: round(v, 3) for k, v in week.filled.items()},
+                  cover={k: round(v, 3) for k, v in week.cover.items()},
+                  overtime_eur=round(sum(week.overtime_eur.values()), 2))  # fmt: skip
+
+    def hire(self, name: str, department: str) -> None:
+        self.staff.join(name, department, self.now.date())
+        d = self.staff.departments[department]
+        self.recruiting_due += d.annual_cost * self.scenario.staff.recruitment_cost
+        self.emit("employee hired", name, "HR", name=name, department=department)
 
     # Customers
 
@@ -385,7 +426,8 @@ class World:
         wanted = self.customers[customer].lead_time_days
         self.emit("enquiry received", case, "sales", customer=customer, product=product, qty=qty, wanted_days=wanted)
         first, last = self.scenario.policy.quote_days
-        days = first + int(speed * (last - first + 1))
+        # A short-handed sales office answers later.
+        days = first + int(speed * (last - first + 1)) + round(10 * (1 / self.cover["sales"] - 1))
         sent = self.moment(_working_days_after(self.now.date(), days), 14, stream="enquiries")
 
         def send():
@@ -540,7 +582,12 @@ class World:
             case = self.next_id("PM")
             since = self.now
             self.emit("maintenance started", case, "maintenance", line=line.id, station=station.id)
-            work = schedule(self.now, station.service_hours * 60, line.shifts, self.enterprise.company.hours_per_shift)
+            work = schedule(
+                self.now,
+                station.service_hours * 60 / self.cover["maintenance"],
+                line.shifts,
+                self.enterprise.company.hours_per_shift,
+            )
             yield self.until(work[-1][1])
             self.wear[station.id] = 0.0
             self.emit("maintenance finished", case, "maintenance", line=line.id, station=station.id, since=since,
@@ -581,7 +628,8 @@ class World:
         drift = self.problem(line.id)
         self.emit("production started", work.id, line.id, product=work.product, qty=work.qty, lots=lots)
 
-        remaining = work.qty * product.cycle_time / self._speed(line) / 60
+        # Positions nobody can fill slow the lines down.
+        remaining = work.qty * product.cycle_time / self._speed(line) / self.cover[OPERATORS] / 60
         per_unit = remaining / work.qty
         segments = []
         elsewhere = elsewhere_bad = 0  # units made during handovers
@@ -635,7 +683,7 @@ class World:
                 case = self.next_id("BD")
                 since = self.now
                 self.emit("line broke down", case, line.id, station=station.id, work_order=work.id, major=major)
-                down = schedule(self.now, max(15.0, repair), line.shifts, hours)
+                down = schedule(self.now, max(15.0, repair / self.cover["maintenance"]), line.shifts, hours)
                 yield self.until(down[-1][1])
                 lost = sum((b - a).total_seconds() for a, b in down) / 3600
                 self.emit("line repaired", case, "maintenance", line=line.id, station=station.id, since=since,
@@ -648,7 +696,9 @@ class World:
         # For units made elsewhere the bad ones were counted there.
         own = rules.scrap_rate * chance.uniform(0.5, 1.5) + (drift.share if drift else 0.0)
         bad = (work.qty - elsewhere) * min(0.5, own + from_parts)
-        found = round(bad * self.scenario.policy.final_detection)
+        # With inspectors missing, more bad units get past the end of the line.
+        missed = (1 - self.scenario.policy.final_detection) * (1 + 10 * (1 - self.cover["quality"]))
+        found = round(bad * max(0.0, 1 - missed))
         scrap = found + elsewhere_bad
         self._receive(work, work.qty - booked, scrap - booked_bad, escaped=max(0.0, bad - found))
         self.suspects[work.id] = [(p, lot) for p, taken in used.items() for lot, _, share in taken if share]
@@ -696,7 +746,8 @@ class World:
                 yield engineer
                 self.emit("corrective action opened", case, "quality", target=target, reference=reference,
                           asked=asked)  # fmt: skip
-                day = working_day_from(self.now.date() + timedelta(days=chance.randint(*rules.action_days)))
+                days = round(chance.randint(*rules.action_days) / self.cover["quality"])
+                day = working_day_from(self.now.date() + timedelta(days=days))
                 yield self.until(self.moment(day, 14, stream="actions"))
                 problem, station = self.problem(target), ""
                 if not problem:
@@ -779,7 +830,14 @@ class World:
             if qty:
                 needed.setdefault(part.supplier, {})[part.id] = qty
         for supplier_id, quantities in needed.items():
-            self.order_parts(supplier_id, quantities)
+            late = round(10 * (1 / self.cover["procurement"] - 1))
+            if late:
+                # A short-handed purchasing office gets the orders out later.
+                self.later(self.now + timedelta(days=late), lambda s=supplier_id, q=quantities: self.order_parts(s, q))
+                self.on_order.update(quantities)
+                self.held.update(quantities)
+            else:
+                self.order_parts(supplier_id, quantities)
 
     def target(self, part: str) -> float:
         """The stock and open orders of a part that purchasing aims for."""
@@ -791,7 +849,9 @@ class World:
     def order_parts(self, supplier_id: str, quantities: dict[str, int], factor: float = 1.0) -> None:
         supplier, rules, chance = self.suppliers[supplier_id], self.scenario.supply, self.chance["supply"]
         case = self.next_id("PO")
-        self.on_order.update(quantities)
+        released = {p: min(q, self.held[p]) for p, q in quantities.items()}
+        self.held.subtract(released)
+        self.on_order.update({p: q - released[p] for p, q in quantities.items()})
         data = {"supplier": supplier_id, "quantities": quantities}
         if factor != 1:
             premium = sum(qty * self.parts[part].price for part, qty in quantities.items()) * (factor - 1)
@@ -854,8 +914,10 @@ class World:
                     share = chance.uniform(*rules.defective_share)
                     rules_here = self.scenario.policy
                     contained = supplier_id in self.investigated
-                    if chance.random() < (
-                        rules_here.containment_detection if contained else rules_here.incoming_detection
+                    if (
+                        chance.random()
+                        < (rules_here.containment_detection if contained else rules_here.incoming_detection)
+                        * self.cover["quality"]
                     ):
                         # The lot is sorted: the defective units are refused and not paid for.
                         rejected[part], share = max(1, round(qty * share)), 0.0
@@ -974,6 +1036,9 @@ class World:
             # Orders from stock and B2B orders leave on the due date, not before.
             if order.due > self.now.date() or self.finished[order.product] < order.qty:
                 continue
+            # A short-handed warehouse does not get everything out in one go.
+            if self.cover["logistics"] < 1 and self.chance["logistics"].random() > self.cover["logistics"]:
+                continue
             self.finished[order.product] -= order.qty
             taken = _take(self.finished_lots[order.product], order.qty)
             order.shipped = self.now
@@ -1067,23 +1132,27 @@ class World:
             yield self.until(self.moment(last, 16))
             case = f"MONTH-{year}-{month:02d}"
             rate = rates.rate_for(last, self.published_rates)
-            departments = {
-                d.name: payroll(d.headcount * d.annual_cost / 12, d.headcount, rate)
-                for d in self.enterprise.departments
-            }
+            departments = {}
+            for d in self.enterprise.departments:
+                count = sum(p.department == d.id for p in self.staff.people)
+                cost = count * d.annual_cost / 12 + self.overtime_due.pop(d.id, 0.0)
+                departments[d.name] = payroll(cost, max(1, count), rate)
+            recruiting, self.recruiting_due = self.recruiting_due, 0.0
             # Depreciation is part of "other" and is treated as paid like the rest.
-            costs = {"departments": departments, "other": other, "penalties": round(self.penalties_due, 2),
+            costs = {"departments": departments, "other": other + recruiting, "penalties": round(self.penalties_due, 2),
                      "claims": round(self.claims_due, 2), "freight": round(self.freight_due, 2)}  # fmt: skip
             self.penalties_due = self.claims_due = self.freight_due = 0.0
             employed = sum(d["gross"] + d["employer"] for d in departments.values())
-            self.profit[year, month] -= employed + other + costs["penalties"] + costs["claims"] + costs["freight"]
+            self.profit[year, month] -= (
+                employed + costs["other"] + costs["penalties"] + costs["claims"] + costs["freight"]
+            )
             self.emit("monthly costs booked", case, "finance", costs=costs, stock_eur=self.stock_value())
             owed = {key: sum(d[key] for d in departments.values()) for key in ("net", "zus", "pit")}
             for activity, day, amount in [
                 (
                     "salaries and overheads paid",
                     10,
-                    owed["net"] + other + costs["penalties"] + costs["claims"] + costs["freight"],
+                    owed["net"] + costs["other"] + costs["penalties"] + costs["claims"] + costs["freight"],
                 ),
                 ("social insurance paid", 15, owed["zus"]),
                 ("payroll tax paid", 20, owed["pit"]),

@@ -1,0 +1,30 @@
+# The model that serves as the reference for visual inspection: Qwen3-VL-8B (FP8) on vLLM, as in the camera project,
+# whose downloaded weights are reused read-only. Set VLM_CACHE to another Hugging Face cache volume if needed.
+#   Start: docker compose -f infra/vlm/compose.yaml up --detach      (GPU)
+#   Stop:  docker compose -f infra/vlm/compose.yaml down
+name: opslab-vlm
+
+services:
+  vlm:
+    image: vllm/vllm-openai:v0.31.0
+    command: [--model, Qwen/Qwen3-VL-8B-Instruct-FP8, --revision, 9cdc6310a8cb770ce18efaf4e9935334512aee45,
+              --served-model-name, qwen3-vl-8b, --max-model-len, "16384", --gpu-memory-utilization, "0.85",
+              --mm-processor-cache-gb, "0"]
+    environment:
+      HF_HUB_OFFLINE: "1"
+      VLLM_NO_USAGE_STATS: "1"
+      DO_NOT_TRACK: "1"
+    ipc: host
+    ports:
+      - "127.0.0.1:8090:8000"
+    volumes:
+      - cache:/root/.cache/huggingface:ro
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+
+volumes:
+  cache:
+    external: true
+    name: ${VLM_CACHE:-camswarm-hf-cache}

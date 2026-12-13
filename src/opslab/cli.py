@@ -188,6 +188,13 @@ def main() -> None:
     command.add_argument("--scenario", default="baseline", help="a file in scenarios/")
     command.add_argument("--seed", type=int, default=1, help="the same seed gives the same run")
     command.add_argument("--until", type=date.fromisoformat, help="last simulated day (default: today)")
+    command = commands.add_parser("inspect", help="score a method of visual inspection on a dataset")
+    command.add_argument("method", choices=["anomaly", "vlm"])
+    command.add_argument("--data", type=Path, default=Path("data/vision/autovi"))
+    command.add_argument("--model", default="qwen3-vl-8b", help="with vlm: the name the server knows it by")
+    command.add_argument("--url", default="http://127.0.0.1:8090/v1", help="with vlm: an OpenAI-compatible server")
+    command.add_argument("--reference", action="store_true", help="with vlm: show a good part beside the image")
+    command.add_argument("--label", help="name of the result file (default: from the above)")
     command = commands.add_parser("mes-sync", help="hand a line, its products and open work orders to OpenMES")
     command.add_argument("line", nargs="?", default="L2")
     command = commands.add_parser("build-line", help="write the 3D scene of a line for Open Industry Project")
@@ -214,6 +221,17 @@ def main() -> None:
     elif args.command == "baseline":
         baseline.PATH.write_text(baseline.report(load(), range(1, args.runs + 1), lambda name: print(name, flush=True)))
         print(f"written to {baseline.PATH}")
+    elif args.command == "inspect":
+        label = args.label or ("anomaly-dinov2" if args.method == "anomaly" else
+                               args.model + ("-compared" if args.reference else "-alone"))  # fmt: skip
+        try:
+            from opslab.vision.run import inspect
+
+            print(inspect(args.data, label, args.method, args.model, args.url, args.reference))
+        except ImportError:
+            sys.exit("error: the vision libraries are not installed: uv sync --group vision")
+        except (ValueError, RuntimeError, OSError, httpx.TransportError) as error:
+            sys.exit(f"error: {error}")
     elif args.command == "finance":
         try:
             print(finance(load(), args.scenario, args.seed, last_day(args.until)))

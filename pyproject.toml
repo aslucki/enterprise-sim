@@ -18,6 +18,12 @@ opslab = "opslab.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8"]
+vision = [
+    "numpy>=2.5.5",
+    "pillow>=13.0.0",
+    "torch>=2.15.0",
+    "transformers>=5.27.1",
+]
 
 [build-system]
 requires = ["hatchling"]

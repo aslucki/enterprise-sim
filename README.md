@@ -108,7 +108,9 @@ An operator's screen for the 3D line with alarms, in FUXA: see [docs/scada.md](d
 | [docs/processes.md](docs/processes.md) | Core business processes, ownership and measures |
 | [docs/simulation.md](docs/simulation.md) | How the simulation behaves, its event log and limits |
 | [docs/baseline.md](docs/baseline.md) | How the company does today, and what each decision would change |
+| [docs/inspection.md](docs/inspection.md) | Experiment: finding defects in photographs of parts |
 | [infra/erpnext/](infra/erpnext/) | Local ERPNext |
+| [infra/vlm/](infra/vlm/) | Local vision-language model |
 | [reference/](reference/) | External reference data |
 | [scenarios/](scenarios/) | What goes wrong and which rules the company follows |
 | [src/opslab/](src/opslab/) | Validation, simulation and ERPNext integration |

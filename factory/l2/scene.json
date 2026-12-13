@@ -23,6 +23,7 @@
         "standHeight": 0.8,
         "fpmUnits": false,
         "speed": 0.5,
+        "guardHeight": 0.06,
         "guardOpenings": [
           [
             6.85,
@@ -49,13 +50,9 @@
         "mixAttribute": "code",
         "mixValues": "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,2,2,2",
         "randomColors": true,
-        "boxColor": "#8a8f98",
+        "product": "hds.gear-motor",
         "runTag": "Feed",
-        "countTag": "Fed",
-        "length": 0.25,
-        "width": 0.15,
-        "height": 0.15,
-        "mass": 3
+        "countTag": "Fed"
       }
     },
     {
@@ -73,6 +70,22 @@
         "width": 0.5,
         "active": true,
         "tag": "Stop1"
+      }
+    },
+    {
+      "id": "machine1",
+      "type": "part",
+      "packageId": "hds.station",
+      "name": "Coil winder machine",
+      "position": [
+        1.375,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "params": {
+        "tool": "winder",
+        "stateTag": "State1"
       }
     },
     {
@@ -124,6 +137,22 @@
       }
     },
     {
+      "id": "machine2",
+      "type": "part",
+      "packageId": "hds.station",
+      "name": "Rotor and stator press machine",
+      "position": [
+        2.575,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "params": {
+        "tool": "press",
+        "stateTag": "State2"
+      }
+    },
+    {
       "id": "eye2",
       "type": "part",
       "packageId": "oip.diffuse-sensor",
@@ -172,6 +201,22 @@
       }
     },
     {
+      "id": "machine3",
+      "type": "part",
+      "packageId": "hds.station",
+      "name": "Gear assembly machine",
+      "position": [
+        3.775,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "params": {
+        "tool": "gears",
+        "stateTag": "State3"
+      }
+    },
+    {
       "id": "eye3",
       "type": "part",
       "packageId": "oip.diffuse-sensor",
@@ -217,6 +262,22 @@
         "width": 0.5,
         "active": true,
         "tag": "Stop4"
+      }
+    },
+    {
+      "id": "machine4",
+      "type": "part",
+      "packageId": "hds.station",
+      "name": "Housing assembly machine",
+      "position": [
+        4.975,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "params": {
+        "tool": "housing",
+        "stateTag": "State4"
       }
     },
     {

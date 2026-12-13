@@ -1,6 +1,10 @@
 {
   "version": 7,
   "name": "L2 Gear motor line",
+  "packages": [
+    "parts/hds.gear-motor",
+    "parts/hds.station"
+  ],
   "scene": "scene.json",
   "program": [
     "plc/config.st",

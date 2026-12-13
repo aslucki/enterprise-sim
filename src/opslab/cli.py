@@ -1,5 +1,6 @@
 import argparse
 import json
+import subprocess
 import sys
 from collections import Counter
 from datetime import date
@@ -113,6 +114,8 @@ def main() -> None:
     command.add_argument("--until", type=date.fromisoformat, help="last simulated day (default: today)")
     command = commands.add_parser("build-line", help="write the 3D scene of a line for Open Industry Project")
     command.add_argument("line", help="a line id from production.yaml, e.g. L2")
+    command = commands.add_parser("line", help="open a line in 3D and show its signals, until the window is closed")
+    command.add_argument("line", nargs="?", default="L2")
     command = commands.add_parser("watch", help="show the variables of an OPC UA server, such as the 3D line")
     command.add_argument("--url", default=opcua.DEFAULT_URL)
     command.add_argument("--once", action="store_true", help="read once instead of refreshing")
@@ -128,6 +131,17 @@ def main() -> None:
             print(f"written to {factory.build(load(), args.line)}")
         except ValueError as error:
             sys.exit(f"error: {error}")
+    elif args.command == "line":
+        try:
+            app = factory.launch(args.line)
+        except (RuntimeError, subprocess.CalledProcessError) as error:
+            sys.exit(f"error: {error}")
+        print("Accept opening the project and press Play. Signals appear here once OPC UA publishing is on:")
+        print("Simulation > Controller Properties > Publish the program's variables (remembered afterwards).")
+        try:
+            opcua.follow(opcua.DEFAULT_URL, alive=lambda: app.poll() is None)
+        except KeyboardInterrupt:
+            app.terminate()
     elif args.command == "watch":
         try:
             opcua.watch(args.url, once=args.once)

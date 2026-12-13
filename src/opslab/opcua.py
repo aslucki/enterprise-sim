@@ -25,12 +25,12 @@ async def _read(node: Node) -> str:
     return str(result.Value.Value) if result.StatusCode.is_good() else "-"
 
 
-async def _watch(url: str, every: float, once: bool) -> None:
+async def _watch(url: str, every: float, once: bool, alive=lambda: True) -> None:
     async with Client(url) as client:
         nodes = await _variables(client.nodes.objects)
         names = [str(n.nodeid.Identifier) for n in nodes]  # the variable's full name
         width = max(map(len, names), default=0)
-        while True:
+        while alive():
             values = [await _read(n) for n in nodes]
             lines = [f"{name:{width}}  {value}" for name, value in sorted(zip(names, values, strict=True))]
             clear = "" if once else "\033[2J\033[H"
@@ -38,6 +38,19 @@ async def _watch(url: str, every: float, once: bool) -> None:
             if once:
                 return
             await asyncio.sleep(every)
+
+
+def follow(url: str, alive, every: float = 1.0) -> None:
+    """Show the variables whenever a server is there, for as long as `alive()` says to go on."""
+
+    async def run():
+        while alive():
+            try:
+                await _watch(url, every, once=False, alive=alive)
+            except (OSError, TimeoutError, ua.UaError, ConnectionError):
+                await asyncio.sleep(every)
+
+    asyncio.run(run())
 
 
 def watch(url: str, every: float = 1.0, once: bool = False) -> None:

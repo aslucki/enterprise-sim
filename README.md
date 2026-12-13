@@ -16,6 +16,29 @@ uv run opslab summary   # validates the definition and prints revenue, margins a
 uv run pytest
 ```
 
+## Start everything
+
+Requires Docker with Compose.
+
+```bash
+uv run opslab up            # start every system and bring the company up to today
+uv run opslab up --reset    # delete all data and start again from 1 January 2026
+```
+
+The first run downloads the images, writes passwords to `.env` files under [infra/](infra/), loads the company into
+ERPNext, simulates it up to now (about 10 minutes) and gives L2's open work orders to OpenMES. Run it again whenever
+you come back: it starts what is stopped and books what has happened since. `--reset` asks before deleting, and takes
+with it whatever you entered by hand in ERPNext or OpenMES.
+
+| System | Address |
+|---|---|
+| ERPNext | http://localhost:8080 |
+| [OpenMES](docs/mes.md) | http://localhost:8081 |
+| [Historian](docs/historian.md) (Grafana) | http://localhost:3000 |
+
+The [3D line](docs/factory.md) is not part of this: it needs Open Industry Project on the desktop. The sections below
+are the same steps one at a time.
+
 ## ERPNext
 
 Requires Docker with Compose. The first start downloads the images and creates the site, which takes a few minutes.

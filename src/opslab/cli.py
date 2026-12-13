@@ -7,8 +7,8 @@ from pathlib import Path
 
 import httpx
 
-from opslab import economics, factory, historian, measure, opcua, rates, session
-from opslab.advance import advance
+from opslab import economics, factory, historian, measure, opcua, rates, session, up
+from opslab.advance import FOLDER, advance
 from opslab.erp.actions import Books
 from opslab.erp.book import Booker
 from opslab.erp.client import Client, ErpError
@@ -102,11 +102,42 @@ def mes_sync(line_id: str) -> None:
     print(f"{counts['imported']} orders new in OpenMES, {counts['skipped']} already there")
 
 
+def company_up(args) -> None:
+    """Everything running and up to date: a new company is simulated, an existing one is carried on to today."""
+    if args.reset and not args.yes:
+        print("This deletes everything in ERPNext, OpenMES and the historian, including what you entered by hand.")
+        if input("Type reset to go on: ").strip() != "reset":
+            sys.exit("nothing was changed")
+    up.systems(args.reset)
+    enterprise = load()
+    client = Client()
+    if Books(client, enterprise).has_postings():
+        if not (FOLDER / "events.jsonl").exists():
+            raise RuntimeError("ERPNext holds a history this folder has no log of: run `opslab up --reset`")
+        print("bringing the company up to today")
+        catch_up()
+    else:
+        print("loading the company into ERPNext")
+        Loader(client, enterprise).run()
+        run_simulation(argparse.Namespace(until=None, scenario=args.scenario, seed=args.seed, no_erp=False))
+    mes_sync("L2")
+    print("\nThe company is running.")
+    print("  ERPNext    http://localhost:8080   Administrator, password in infra/erpnext/.env")
+    print("  OpenMES    http://localhost:8081   admin, password in infra/openmes/.env")
+    print("  historian  http://localhost:3000   admin, password in infra/historian/.env")
+    print("Next: `uv run opslab line L2 --live` makes units on the 3D line (needs Open Industry Project).")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="opslab")
     commands = parser.add_subparsers(dest="command", required=True)
     command = commands.add_parser("summary", help="check the enterprise definition and print what it implies")
     command.add_argument("--path", type=Path, default=DEFAULT_PATH)
+    command = commands.add_parser("up", help="start every system and bring the company up to today")
+    command.add_argument("--reset", action="store_true", help="delete all data first and simulate again")
+    command.add_argument("--yes", action="store_true", help="with --reset: do not ask")
+    command.add_argument("--scenario", default="baseline", help="for a new company: a file in scenarios/")
+    command.add_argument("--seed", type=int, default=1, help="for a new company: the same seed gives the same run")
     commands.add_parser("load-erp", help="load the enterprise definition into the running ERPNext")
     command = commands.add_parser("simulate", help="run the company from 1 January 2026 and book it in ERPNext")
     command.add_argument("--until", type=date.fromisoformat, help="last simulated day (default: today)")
@@ -142,6 +173,11 @@ def main() -> None:
 
     if args.command == "summary":
         print(summary(args.path))
+    elif args.command == "up":
+        try:
+            company_up(args)
+        except (ErpError, MesError, RuntimeError, ValueError, httpx.TransportError, subprocess.CalledProcessError) as e:
+            sys.exit(f"error: {e}")
     elif args.command == "mes-sync":
         try:
             mes_sync(args.line)

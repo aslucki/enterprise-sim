@@ -111,7 +111,6 @@ class Customer(Record):
 class Account(Record):
     number: str = Field(pattern=r"^[0-8]\d\d$")
     name: str
-    english: str
     root: RootType
     type: str | None = None
     currency: str | None = None

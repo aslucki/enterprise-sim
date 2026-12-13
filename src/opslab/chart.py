@@ -2,39 +2,39 @@
 
 from opslab.profile import Enterprise
 
-TEAMS = {
-    "0": "Aktywa trwałe",
-    "1": "Środki pieniężne i kredyty bankowe",
-    "2": "Rozrachunki i roszczenia",
-    "3": "Materiały i towary",
-    "4": "Koszty według rodzajów",
-    "6": "Produkty i rozliczenia międzyokresowe",
-    "7": "Przychody i koszty związane z ich osiągnięciem",
-    "8": "Kapitały, rezerwy i wynik finansowy",
+GROUPS = {
+    "0": "Fixed assets",
+    "1": "Cash and bank loans",
+    "2": "Settlements and claims",
+    "3": "Materials and goods",
+    "4": "Costs by nature",
+    "6": "Products and accruals",
+    "7": "Revenue and related costs",
+    "8": "Equity, provisions and result",
 }
 
 SIDES = {
-    "Asset": ("A", "aktywa"),
-    "Liability": ("P", "zobowiązania"),
-    "Equity": ("E", "kapitał"),
-    "Income": ("R", "przychody"),
-    "Expense": ("K", "koszty"),
+    "Asset": ("A", "assets"),
+    "Liability": ("L", "liabilities"),
+    "Equity": ("E", "equity"),
+    "Income": ("I", "income"),
+    "Expense": ("X", "expenses"),
 }
 
 
 def erpnext_tree(enterprise: Enterprise) -> dict:
-    """One top group per zespół and root type: ERPNext gives a whole subtree the root type of its top group."""
-    sides_in_team: dict[str, set[str]] = {}
+    """One top group per numbering group and root type: ERPNext gives a subtree its top group's root type."""
+    sides: dict[str, set[str]] = {}
     for account in enterprise.accounts:
-        sides_in_team.setdefault(account.number[0], set()).add(account.root)
+        sides.setdefault(account.number[0], set()).add(account.root)
 
     tree = {}
     for account in sorted(enterprise.accounts, key=lambda a: a.number):
-        team = account.number[0]
-        group_name, group_number = TEAMS[team], team
-        if len(sides_in_team[team]) > 1:
+        digit = account.number[0]
+        group_name, group_number = GROUPS[digit], digit
+        if len(sides[digit]) > 1:
             suffix, side = SIDES[account.root]
-            group_name, group_number = f"{group_name} ({side})", f"{team}{suffix}"
+            group_name, group_number = f"{group_name} ({side})", f"{digit}{suffix}"
         group = tree.setdefault(group_name, {"account_number": group_number, "root_type": account.root, "is_group": 1})
 
         node = {"account_number": account.number}

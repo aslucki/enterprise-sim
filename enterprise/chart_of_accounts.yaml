@@ -1,87 +1,87 @@
-# Chart of accounts on the Polish zespoły 0 to 8, limited to what the simulated company posts.
+# Chart of accounts on the Polish numbering groups 0 to 8, limited to what the simulated company posts.
 # root and type are ERPNext's classification. Accounts without currency are in PLN.
 #
-# Costs are collected by nature (zespół 4). There is no zespół 5: departments and lines are cost centres.
+# Costs are collected by nature (group 4). There is no group 5 (costs by function): departments and lines are cost centres.
 # The part of those costs absorbed into product valuation is credited to 490.
 accounts:
-  # 0 Aktywa trwałe
-  - {number: "010", name: Budynki i budowle, english: Buildings, root: Asset, type: Fixed Asset}
-  - {number: "011", name: Maszyny i urządzenia, english: Machinery, root: Asset, type: Fixed Asset}
-  - {number: "012", name: Pozostałe środki trwałe, english: Other fixed assets, root: Asset, type: Fixed Asset}
-  - {number: "020", name: Wartości niematerialne i prawne, english: Intangible assets, root: Asset, type: Fixed Asset}
-  - {number: "070", name: Umorzenie środków trwałych, english: Accumulated depreciation, root: Asset, type: Accumulated Depreciation}
-  - {number: "075", name: Umorzenie WNiP, english: Accumulated amortization, root: Asset, type: Accumulated Depreciation}
-  - {number: "080", name: Środki trwałe w budowie, english: Capital work in progress, root: Asset, type: Capital Work in Progress}
+  # 0 Fixed assets
+  - {number: "010", name: Buildings, root: Asset, type: Fixed Asset}
+  - {number: "011", name: Machinery, root: Asset, type: Fixed Asset}
+  - {number: "012", name: Other fixed assets, root: Asset, type: Fixed Asset}
+  - {number: "020", name: Intangible assets, root: Asset, type: Fixed Asset}
+  - {number: "070", name: Accumulated depreciation, root: Asset, type: Accumulated Depreciation}
+  - {number: "075", name: Accumulated amortization, root: Asset, type: Accumulated Depreciation}
+  - {number: "080", name: Capital work in progress, root: Asset, type: Capital Work in Progress}
 
-  # 1 Środki pieniężne i kredyty bankowe
-  - {number: "100", name: Kasa, english: Cash, root: Asset, type: Cash}
-  - {number: "130", name: Rachunek bankowy PLN, english: Bank account PLN, root: Asset, type: Bank}
-  - {number: "131", name: Rachunek bankowy EUR, english: Bank account EUR, root: Asset, type: Bank, currency: EUR}
-  - {number: "138", name: Kredyt w rachunku bieżącym, english: Overdraft facility, root: Liability}
+  # 1 Cash and bank loans
+  - {number: "100", name: Cash, root: Asset, type: Cash}
+  - {number: "130", name: Bank account PLN, root: Asset, type: Bank}
+  - {number: "131", name: Bank account EUR, root: Asset, type: Bank, currency: EUR}
+  - {number: "138", name: Overdraft facility, root: Liability}
 
-  # 2 Rozrachunki i roszczenia
-  - {number: "200", name: Rozrachunki z odbiorcami PLN, english: Trade receivables PLN, root: Asset, type: Receivable}
-  - {number: "201", name: Rozrachunki z odbiorcami EUR, english: Trade receivables EUR, root: Asset, type: Receivable, currency: EUR}
-  - {number: "202", name: Rozrachunki z dostawcami PLN, english: Trade payables PLN, root: Liability, type: Payable}
-  - {number: "203", name: Rozrachunki z dostawcami EUR, english: Trade payables EUR, root: Liability, type: Payable, currency: EUR}
-  - {number: "221", name: VAT należny, english: Output VAT, root: Liability, type: Tax}
-  - {number: "222", name: VAT naliczony, english: Input VAT, root: Asset, type: Tax}
-  - {number: "223", name: VAT należny od WNT i importu, english: Output VAT on acquisitions and imports, root: Liability, type: Tax}
-  - {number: "224", name: VAT naliczony od WNT i importu, english: Input VAT on acquisitions and imports, root: Asset, type: Tax}
-  - {number: "225", name: Rozliczenie VAT z urzędem skarbowym, english: VAT settlement, root: Liability, type: Tax}
-  - {number: "227", name: Rozrachunki z tytułu CIT, english: Corporate income tax payable, root: Liability, type: Tax}
-  - {number: "228", name: Rozrachunki z tytułu PIT, english: Payroll income tax payable, root: Liability, type: Tax}
-  - {number: "229", name: Rozrachunki z ZUS, english: Social insurance payable, root: Liability}
-  - {number: "231", name: Rozrachunki z tytułu wynagrodzeń, english: Salaries payable, root: Liability}
-  - {number: "240", name: Pozostałe rozrachunki, english: Other payables, root: Liability}
+  # 2 Settlements and claims
+  - {number: "200", name: Trade receivables PLN, root: Asset, type: Receivable}
+  - {number: "201", name: Trade receivables EUR, root: Asset, type: Receivable, currency: EUR}
+  - {number: "202", name: Trade payables PLN, root: Liability, type: Payable}
+  - {number: "203", name: Trade payables EUR, root: Liability, type: Payable, currency: EUR}
+  - {number: "221", name: Output VAT, root: Liability, type: Tax}
+  - {number: "222", name: Input VAT, root: Asset, type: Tax}
+  - {number: "223", name: Output VAT on acquisitions and imports, root: Liability, type: Tax}
+  - {number: "224", name: Input VAT on acquisitions and imports, root: Asset, type: Tax}
+  - {number: "225", name: VAT settlement, root: Liability, type: Tax}
+  - {number: "227", name: Corporate income tax payable, root: Liability, type: Tax}
+  - {number: "228", name: Payroll income tax payable, root: Liability, type: Tax}
+  - {number: "229", name: Social insurance payable, root: Liability}
+  - {number: "231", name: Salaries payable, root: Liability}
+  - {number: "240", name: Other payables, root: Liability}
 
-  # 3 Materiały i towary
-  - {number: "300", name: Rozliczenie zakupu, english: Stock received but not billed, root: Liability, type: Stock Received But Not Billed}
-  - {number: "301", name: Rozliczenie zakupu środków trwałych, english: Asset received but not billed, root: Liability, type: Asset Received But Not Billed}
-  - {number: "310", name: Materiały, english: Materials, root: Asset, type: Stock}
+  # 3 Materials and goods
+  - {number: "300", name: Stock received but not billed, root: Liability, type: Stock Received But Not Billed}
+  - {number: "301", name: Asset received but not billed, root: Liability, type: Asset Received But Not Billed}
+  - {number: "310", name: Materials, root: Asset, type: Stock}
 
-  # 4 Koszty według rodzajów
-  - {number: "400", name: Amortyzacja, english: Depreciation, root: Expense, type: Depreciation}
-  - {number: "401", name: Zużycie materiałów, english: Consumables, root: Expense}
-  - {number: "402", name: Zużycie energii, english: Energy, root: Expense}
-  - {number: "403", name: Usługi obce, english: External services, root: Expense}
-  - {number: "404", name: Podatki i opłaty, english: Taxes and fees, root: Expense}
-  - {number: "405", name: Wynagrodzenia, english: Wages and salaries, root: Expense}
-  - {number: "406", name: Ubezpieczenia społeczne i inne świadczenia, english: Social insurance and benefits, root: Expense}
-  - {number: "409", name: Pozostałe koszty rodzajowe, english: Other costs, root: Expense}
-  - {number: "490", name: Rozliczenie kosztów, english: Costs absorbed into products, root: Expense, type: Expenses Included In Valuation}
+  # 4 Costs by nature
+  - {number: "400", name: Depreciation, root: Expense, type: Depreciation}
+  - {number: "401", name: Consumables, root: Expense}
+  - {number: "402", name: Energy, root: Expense}
+  - {number: "403", name: External services, root: Expense}
+  - {number: "404", name: Taxes and fees, root: Expense}
+  - {number: "405", name: Wages and salaries, root: Expense}
+  - {number: "406", name: Social insurance and benefits, root: Expense}
+  - {number: "409", name: Other costs, root: Expense}
+  - {number: "490", name: Costs absorbed into products, root: Expense, type: Expenses Included In Valuation}
 
-  # 6 Produkty i rozliczenia międzyokresowe
-  - {number: "600", name: Wyroby gotowe, english: Finished goods, root: Asset, type: Stock}
-  - {number: "601", name: Produkcja w toku, english: Work in progress, root: Asset, type: Stock}
-  - {number: "640", name: Rozliczenia międzyokresowe kosztów, english: Prepaid expenses, root: Asset}
+  # 6 Products and accruals
+  - {number: "600", name: Finished goods, root: Asset, type: Stock}
+  - {number: "601", name: Work in progress, root: Asset, type: Stock}
+  - {number: "640", name: Prepaid expenses, root: Asset}
 
-  # 7 Przychody i koszty związane z ich osiągnięciem
-  - {number: "700", name: Sprzedaż produktów w kraju, english: Domestic sales, root: Income, type: Income Account}
-  - {number: "701", name: Wewnątrzwspólnotowa dostawa towarów, english: Intra-EU sales, root: Income, type: Income Account}
-  - {number: "702", name: Eksport, english: Export sales, root: Income, type: Income Account}
-  - {number: "710", name: Koszt wytworzenia sprzedanych produktów, english: Cost of goods sold, root: Expense, type: Cost of Goods Sold}
-  # ERPNext posts gains and losses to one account, so they are not split into przychody and koszty finansowe.
-  - {number: "752", name: Różnice kursowe zrealizowane, english: Realized exchange differences, root: Expense}
-  - {number: "753", name: Różnice kursowe niezrealizowane, english: Unrealized exchange differences, root: Expense}
-  - {number: "754", name: Przychody finansowe, english: Financial income, root: Income}
-  - {number: "755", name: Koszty finansowe, english: Financial costs, root: Expense}
-  - {number: "760", name: Pozostałe przychody operacyjne, english: Other operating income, root: Income}
-  - {number: "761", name: Pozostałe koszty operacyjne, english: Other operating costs, root: Expense}
-  - {number: "762", name: Kary umowne, english: Contractual penalties, root: Expense}
-  - {number: "763", name: Braki i złomowanie, english: Scrap and rework losses, root: Expense}
-  - {number: "765", name: Różnice inwentaryzacyjne, english: Stock adjustments, root: Expense, type: Stock Adjustment}
-  - {number: "769", name: Zaokrąglenia, english: Rounding, root: Expense, type: Round Off}
+  # 7 Revenue and related costs
+  - {number: "700", name: Domestic sales, root: Income, type: Income Account}
+  - {number: "701", name: Intra-EU sales, root: Income, type: Income Account}
+  - {number: "702", name: Export sales, root: Income, type: Income Account}
+  - {number: "710", name: Cost of goods sold, root: Expense, type: Cost of Goods Sold}
+  # ERPNext posts gains and losses to one account, so they are not split into financial income and costs.
+  - {number: "752", name: Realized exchange differences, root: Expense}
+  - {number: "753", name: Unrealized exchange differences, root: Expense}
+  - {number: "754", name: Financial income, root: Income}
+  - {number: "755", name: Financial costs, root: Expense}
+  - {number: "760", name: Other operating income, root: Income}
+  - {number: "761", name: Other operating costs, root: Expense}
+  - {number: "762", name: Contractual penalties, root: Expense}
+  - {number: "763", name: Scrap and rework losses, root: Expense}
+  - {number: "765", name: Stock adjustments, root: Expense, type: Stock Adjustment}
+  - {number: "769", name: Rounding, root: Expense, type: Round Off}
 
-  # 8 Kapitały, rezerwy i wynik finansowy
-  - {number: "800", name: Kapitał zakładowy, english: Share capital, root: Equity, type: Equity}
-  - {number: "802", name: Kapitał zapasowy, english: Supplementary capital, root: Equity, type: Equity}
-  - {number: "820", name: Rozliczenie wyniku finansowego, english: Retained earnings, root: Equity, type: Equity}
-  - {number: "840", name: Rezerwy na zobowiązania, english: Provisions, root: Liability}
-  - {number: "845", name: Rozliczenia międzyokresowe przychodów, english: Deferred income, root: Liability}
-  - {number: "860", name: Wynik finansowy, english: Result for the year, root: Equity, type: Equity}
-  - {number: "870", name: Podatek dochodowy, english: Income tax expense, root: Expense}
-  - {number: "890", name: Bilans otwarcia, english: Opening balances, root: Asset, type: Temporary}
+  # 8 Equity, provisions and result
+  - {number: "800", name: Share capital, root: Equity, type: Equity}
+  - {number: "802", name: Supplementary capital, root: Equity, type: Equity}
+  - {number: "820", name: Retained earnings, root: Equity, type: Equity}
+  - {number: "840", name: Provisions, root: Liability}
+  - {number: "845", name: Deferred income, root: Liability}
+  - {number: "860", name: Result for the year, root: Equity, type: Equity}
+  - {number: "870", name: Income tax expense, root: Expense}
+  - {number: "890", name: Opening balances, root: Asset, type: Temporary}
 
 # ERPNext company settings, by account number.
 account_defaults:

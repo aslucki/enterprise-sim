@@ -46,15 +46,16 @@ Four assembly lines. Most components are bought in; the plant winds, assembles a
 ## Accounting
 
 The company follows Polish rules and keeps its books in PLN, while most prices are agreed in EUR. A foreign
-currency invoice is converted at the NBP average rate (table A) of the last business day before the tax point,
+currency invoice is converted at the average rate of the National Bank of Poland (NBP, table A) of the last business day before the tax point,
 or before the issue date if the invoice is issued earlier. There is no fixed rate, so exchange differences
 arise between invoicing and payment.
 
-The [chart of accounts](../enterprise/chart_of_accounts.yaml) follows the Polish zespoły 0 to 8 and contains only
-what the company posts. Costs are collected by nature (zespół 4), with departments and lines as cost centres
-instead of zespół 5.
+The [chart of accounts](../enterprise/chart_of_accounts.yaml) follows the Polish numbering groups 0 to 8 and contains only
+what the company posts. Costs are collected by nature (group 4), with departments and lines as cost centres
+instead of a group for costs by function.
 
-KSeF e-invoicing, which a real Polish company of this size has to use, is not simulated.
+KSeF, the Polish national e-invoicing system, which a real company of this size has to use, is not
+simulated.
 
 ## Built-in tensions
 

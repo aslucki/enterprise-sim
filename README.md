@@ -35,6 +35,7 @@ with it whatever you entered by hand in ERPNext or OpenMES.
 | ERPNext | http://localhost:8080 |
 | [OpenMES](docs/mes.md) | http://localhost:8081 |
 | [Historian](docs/historian.md) (Grafana) | http://localhost:3000 |
+| [SCADA](docs/scada.md) (FUXA) | http://localhost:1881 |
 
 The [3D line](docs/factory.md) is not part of this: it needs Open Industry Project on the desktop. The sections below
 are the same steps one at a time.
@@ -92,6 +93,10 @@ ERPNext's open work orders for L2 go to OpenMES, a separate MES, and `uv run ops
 ## Historian
 
 The 3D line's signals are kept in TimescaleDB and charted in Grafana: see [docs/historian.md](docs/historian.md).
+
+## SCADA
+
+An operator's screen for the 3D line with alarms, in FUXA: see [docs/scada.md](docs/scada.md).
 
 ## Layout
 

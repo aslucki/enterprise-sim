@@ -105,7 +105,9 @@ def mes_sync(line_id: str) -> None:
 def company_up(args) -> None:
     """Everything running and up to date: a new company is simulated, an existing one is carried on to today."""
     if args.reset and not args.yes:
-        print("This deletes everything in ERPNext, OpenMES and the historian, including what you entered by hand.")
+        print(
+            "This deletes everything in ERPNext, OpenMES, the historian and SCADA, including what you entered by hand."
+        )
         if input("Type reset to go on: ").strip() != "reset":
             sys.exit("nothing was changed")
     up.systems(args.reset)
@@ -125,6 +127,7 @@ def company_up(args) -> None:
     print("  ERPNext    http://localhost:8080   Administrator, password in infra/erpnext/.env")
     print("  OpenMES    http://localhost:8081   admin, password in infra/openmes/.env")
     print("  historian  http://localhost:3000   admin, password in infra/historian/.env")
+    print("  SCADA      http://localhost:1881   no login")
     print("Next: `uv run opslab line L2 --live` makes units on the 3D line (needs Open Industry Project).")
 
 

@@ -1,0 +1,19 @@
+# SCADA: operator screen and alarms for the 3D line. Host network because the line's OPC UA server listens on this
+# computer only; the web interface is bound to 127.0.0.1 (see Dockerfile). No login. Not for production.
+name: opslab-scada
+
+services:
+  fuxa:
+    build: .
+    image: opslab-scada-fuxa
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      PORT: ${SCADA_PORT:-1881}
+    volumes:
+      - appdata:/usr/src/app/FUXA/server/_appdata
+      - db:/usr/src/app/FUXA/server/_db
+
+volumes:
+  appdata:
+  db:

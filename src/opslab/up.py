@@ -9,10 +9,11 @@ from pathlib import Path
 import httpx
 import psycopg
 
-from opslab import historian
+from opslab import factory, historian, scada
 from opslab.advance import FOLDER
 from opslab.erp.client import Client, ErpError
 from opslab.mes.client import Mes, MesError
+from opslab.profile import load
 
 INFRA = Path(__file__).resolve().parents[2] / "infra"
 NOT_READY = (ErpError, MesError, RuntimeError, ValueError, KeyError, httpx.HTTPError, psycopg.Error)
@@ -56,7 +57,7 @@ def wait(name: str, attempt, timeout: float = 600, pause: float = 3) -> None:
 
 
 def systems(reset: bool, log=print) -> None:
-    """ERPNext, OpenMES and the historian, running and answering; with `reset`, empty."""
+    """ERPNext, OpenMES, the historian and SCADA, running and answering; with `reset`, empty."""
     if not shutil.which("docker"):
         raise RuntimeError("Docker is needed: see README.md")
     _erp_passwords()
@@ -64,14 +65,17 @@ def systems(reset: bool, log=print) -> None:
     _run("erpnext", "docker", "compose", "up", "--detach")
     wait("ERPNext", Client)
     if reset:
-        log("emptying ERPNext, OpenMES and the historian")
+        log("emptying ERPNext, OpenMES, the historian and SCADA")
         _run("erpnext", "sh", "reset.sh")
         _empty("openmes")
         _empty("historian")
+        _run("scada", "docker", "compose", "down", "--volumes")
         shutil.rmtree(FOLDER, ignore_errors=True)  # the history that was booked there
         wait("ERPNext", Client)
-    log("starting OpenMES and the historian")
+    log("starting OpenMES, the historian and SCADA")
     _run("openmes", "sh", "setup.sh")
     _run("historian", "sh", "setup.sh")
+    _run("scada", "docker", "compose", "up", "--detach", "--build")
     wait("OpenMES", Mes)
     wait("the historian", lambda: historian.connect().close())
+    wait("SCADA", lambda: scada.load(factory.line_in_3d(load(), "L2")), timeout=120)

@@ -53,7 +53,8 @@ npm run test-project -- ../enterprise_sim/factory/l2 --only flow.test.json --tra
 
 `--trace` lists every change of the chosen signals in simulated time, which is how a run is measured.
 
-What the PLC publishes during such a run is recorded by the [historian](historian.md).
+What the PLC publishes during such a run is recorded by the [historian](historian.md), and [SCADA](scada.md) shows it on an
+operator's screen.
 
 ## Measuring
 

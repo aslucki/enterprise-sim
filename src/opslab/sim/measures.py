@@ -1,6 +1,7 @@
 """Performance by month, computed from the event log alone so that any run can be measured the same way."""
 
 from datetime import date
+from math import isnan
 
 from opslab.profile import Enterprise
 
@@ -67,7 +68,8 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
         on_time = sum(case in shipped and shipped[case] <= d for case, d in wanted)
         result[f"on_time_{name}"] = on_time / len(wanted) if wanted else 1.0
     result["days_late"] = sum(days_late) / len(days_late) if days_late else 0.0
-    result["stock"] = sum(stock) / len(stock) if stock else 0.0
+    # No month has ended yet in the period: there is no figure, which is not the same as no stock.
+    result["stock"] = sum(stock) / len(stock) if stock else float("nan")
     result["profit"] = total["revenue"] - total["materials"] - total["fixed_costs"] - total["penalties"]
     return result
 
@@ -96,6 +98,7 @@ def table(columns: dict[str, dict[str, float]]) -> str:
     width = max(12, *(len(name) + 2 for name in columns))
     out = [" " * 32 + "".join(f"{name:>{width}}" for name in columns)]
     for key, label, style in ROWS:
-        cells = (style.format(c[key] * SCALE.get(key, 1)) for c in columns.values())
+        values = (c[key] * SCALE.get(key, 1) for c in columns.values())
+        cells = ("-" if isnan(value) else style.format(value) for value in values)
         out.append(f"{label:32}" + "".join(f"{cell:>{width}}" for cell in cells))
     return "\n".join(out)

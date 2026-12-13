@@ -77,8 +77,13 @@ class Booker:
                 name = books.release(data["product"], data["qty"], at)
             case "production started":
                 name = books.start(self.work[case], data["qty"], at)
+            case "production reported":
+                name = books.report(self.work[case], data["qty"], data["scrap"], data["segments"], at)
             case "production finished":
-                stock = books.finish(self.work[case], data["qty"], data["scrap"], data["segments"], at)
+                # Parts of the order may have been received already, while it was being made.
+                booked = data.get("booked", {"qty": 0, "scrap": 0})
+                qty, scrap = data["qty"] - booked["qty"], data["scrap"] - booked["scrap"]
+                stock = books.finish(self.work[case], qty, scrap, data["segments"], at)
                 refused = data["scrap"] > NCR_SCRAP_SHARE * data["qty"]
                 return [stock, books.inspect("In Process", "Stock Entry", stock, data["product"], at, refused)]
 

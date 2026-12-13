@@ -339,7 +339,8 @@ class World:
         remaining = work.qty * product.cycle_time / self._speed(line) / 60
         per_unit = remaining / work.qty
         segments = []
-        elsewhere = elsewhere_bad = 0
+        elsewhere = elsewhere_bad = 0  # units made during handovers
+        booked = booked_bad = 0  # of those, reported before the order was complete
         while remaining > 1e-6:
             handover = self._handover(line.id)
             if handover and handover.start <= self.now:
@@ -348,10 +349,18 @@ class World:
                 taken = min(made, math.ceil(remaining / per_unit - 1e-6))
                 bad = round(handover.bad * taken / made) if made else 0
                 if taken:
-                    segments.append((handover.start, handover.end))
                     remaining -= taken * per_unit
                     elsewhere += taken
                     elsewhere_bad += bad
+                    if remaining > 1e-6:
+                        # The order goes on. What has been made so far is in stock and can be shipped.
+                        self._receive(work, taken, bad)
+                        booked += taken
+                        booked_bad += bad
+                        self.emit("production reported", work.id, line.id, product=work.product, qty=taken, scrap=bad,
+                                  segments=[(handover.start, handover.end)])  # fmt: skip
+                    else:
+                        segments.append((handover.start, handover.end))
                 # Units beyond what the order still needed are not counted anywhere.
                 self.emit("line handed back", work.id, line.id, since=handover.start, good=taken - bad, bad=bad,
                           beyond=made - taken)  # fmt: skip
@@ -395,16 +404,24 @@ class World:
         bad = (work.qty - elsewhere) * min(0.5, rules.scrap_rate * chance.uniform(0.5, 1.5) + from_parts)
         found = round(bad * self.scenario.policy.final_detection)
         scrap = found + elsewhere_bad
-        good = work.qty - scrap
-        self.in_production[work.product] -= work.qty
-        self.finished[work.product] += good
-        self.finished_lots[work.product].append([work.id, good, max(0.0, bad - found) / max(1, good)])
+        self._receive(work, work.qty - booked, scrap - booked_bad, escaped=max(0.0, bad - found))
         self.suspects[work.id] = [(p, lot) for p, taken in used.items() for lot, _, share in taken if share]
-        self.profit[self.now.year, self.now.month] -= scrap * economics.material_cost(self.enterprise, product)
-        self.emit("production finished", work.id, line.id, product=work.product, qty=work.qty, scrap=scrap,
-                  segments=segments)  # fmt: skip
+        data = {"product": work.product, "qty": work.qty, "scrap": scrap, "segments": segments}
+        if booked:
+            data["booked"] = {"qty": booked, "scrap": booked_bad}
+        self.emit("production finished", work.id, line.id, **data)
         if scrap > NCR_SCRAP_SHARE * work.qty:
             self.nonconformity("final inspection", work.id, work.product, scrap, self.suspects[work.id])
+
+    def _receive(self, work: WorkOrder, qty: int, scrap: int, escaped: float = 0.0) -> None:
+        """Put the good units of an order, or of part of one, into stock. `escaped` are bad units not noticed."""
+        good = qty - scrap
+        self.in_production[work.product] -= qty
+        self.finished[work.product] += good
+        self.finished_lots[work.product].append([work.id, good, escaped / max(1, good)])
+        self.profit[self.now.year, self.now.month] -= scrap * economics.material_cost(
+            self.enterprise, self.products[work.product]
+        )
 
     # Quality
 

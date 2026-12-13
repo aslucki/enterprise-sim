@@ -33,11 +33,25 @@ def test_a_handed_over_line_makes_only_what_it_is_reported_to_have_made(start):
     assert (back.time, back.data["good"], back.data["bad"]) == (taken.end, 90, 4)
     assert back.case == on_line_two(alone, start)
 
+    part = next(e for e in events if e.activity == "production reported")
+    assert (part.time, part.data["qty"], part.data["scrap"]) == (taken.end, 94, 4)
+    assert part.data["segments"] == [(taken.start, taken.end)]
+
     finished = next(e for e in events if e.activity == "production finished" and e.case == back.case)
     assert finished.time > taken.end and finished.data["scrap"] >= 4
-    # The job card times do not overlap, and the only one inside the handover is the handover itself.
-    inside = [(a, b) for a, b in finished.data["segments"] if a < taken.end and b > taken.start]
-    assert inside == [(taken.start, taken.end)]
+    assert finished.data["booked"] == {"qty": 94, "scrap": 4}
+    # The job card times of the two bookings do not overlap.
+    assert not [(a, b) for a, b in finished.data["segments"] if a < taken.end and b > taken.start]
+
+
+def test_a_handover_that_completes_the_order_books_it_whole():
+    start = datetime(2026, 2, 10, 10)
+    events = run([Handover("L2", start, start + timedelta(hours=2), good=100_000, bad=0)])
+
+    back = next(e for e in events if e.activity == "line handed back")
+    finished = next(e for e in events if e.activity == "production finished" and e.case == back.case)
+    assert back.data["beyond"] > 0 and finished.time == back.time
+    assert "booked" not in finished.data and finished.data["segments"][-1] == (start, back.time)
 
 
 def test_handovers_are_stored_in_order(tmp_path):

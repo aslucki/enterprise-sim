@@ -414,12 +414,41 @@ class Books:
     def start(self, work_order: str, qty: int, at: datetime) -> str:
         return self._stock_entry(work_order, "Material Transfer for Manufacture", qty, at)
 
+    def report(
+        self, work_order: str, qty: int, scrap: int, segments: list[tuple[datetime, datetime]], at: datetime
+    ) -> str:
+        """Receive part of an order: close the open job cards for that part and open new ones for the rest.
+
+        ERPNext only takes finished units that every operation has recorded on a submitted job card.
+        """
+        self._close_job_cards(work_order, qty, scrap, segments, at)
+        order = self.erp.get("Work Order", work_order)
+        done = order["produced_qty"] + order["process_loss_qty"]
+        rest = order["qty"] - done - qty
+        operations = [
+            {"name": row["name"], "operation": row["operation"], "qty": rest, "pending_qty": rest}
+            for row in order["operations"]
+        ]
+        self.erp.call(
+            "erpnext.manufacturing.doctype.work_order.work_order.make_job_card",
+            work_order=work_order,
+            operations=operations,
+        )
+        return self._stock_entry(work_order, "Manufacture", qty, at, scrap)
+
     def finish(
         self, work_order: str, qty: int, scrap: int, segments: list[tuple[datetime, datetime]], at: datetime
     ) -> str:
         """Record the hours worked, one time log per stretch within a shift, then receive the good units."""
-        for row in self.erp.list("Job Card", {"work_order": work_order}):
+        self._close_job_cards(work_order, qty, scrap, segments, at)
+        return self._stock_entry(work_order, "Manufacture", qty, at, scrap)
+
+    def _close_job_cards(
+        self, work_order: str, qty: int, scrap: int, segments: list[tuple[datetime, datetime]], at: datetime
+    ) -> None:
+        for row in self.erp.list("Job Card", {"work_order": work_order, "docstatus": 0}):
             card = self.erp.get("Job Card", row["name"])
+            card["for_quantity"] = qty
             card["time_logs"] = [
                 {
                     "from_time": str(begin),
@@ -431,7 +460,6 @@ class Books:
             card["posting_date"] = at.date().isoformat()
             card["process_loss_qty"] = scrap
             self.erp.update("Job Card", row["name"], card | {"docstatus": 1})
-        return self._stock_entry(work_order, "Manufacture", qty, at, scrap)
 
     def _stock_entry(self, work_order: str, purpose: str, qty: int, at: datetime, scrap: int = 0) -> str:
         doc = self.erp.call(

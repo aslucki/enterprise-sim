@@ -7,7 +7,7 @@ from pathlib import Path
 
 import httpx
 
-from opslab import economics, factory, historian, measure, opcua, rates, session, up
+from opslab import baseline, economics, factory, historian, measure, opcua, rates, session, up
 from opslab.advance import FOLDER, advance
 from opslab.erp.actions import Books
 from opslab.erp.book import Booker
@@ -180,6 +180,8 @@ def main() -> None:
     command.add_argument("--seeds", type=int, default=5, help="runs to average per scenario")
     command.add_argument("--since", type=date.fromisoformat, default=date(2026, 3, 1), help="skip the start-up weeks")
     command.add_argument("--until", type=date.fromisoformat, help="last simulated day (default: today)")
+    command = commands.add_parser("baseline", help="write docs/baseline.md from many runs, without ERPNext")
+    command.add_argument("--runs", type=int, default=20)
     command = commands.add_parser(
         "finance", help="budget against actual, cash forecast and unit costs, without ERPNext"
     )
@@ -209,6 +211,9 @@ def main() -> None:
 
     if args.command == "summary":
         print(summary(args.path))
+    elif args.command == "baseline":
+        baseline.PATH.write_text(baseline.report(load(), range(1, args.runs + 1), lambda name: print(name, flush=True)))
+        print(f"written to {baseline.PATH}")
     elif args.command == "finance":
         try:
             print(finance(load(), args.scenario, args.seed, last_day(args.until)))

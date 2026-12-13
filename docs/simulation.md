@@ -192,6 +192,8 @@ with uneven process times and jams, and the baseline scenario uses it. Changeove
 
 ## Measures
 
+The [baseline](baseline.md) records them for the company as it is run today.
+
 `simulate` prints them by month; `compare` puts scenarios side by side, averaged over several seeds and leaving
 out the start-up months:
 

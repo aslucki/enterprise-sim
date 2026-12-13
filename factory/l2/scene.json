@@ -85,7 +85,15 @@
       "rotationY": 0,
       "params": {
         "tool": "winder",
-        "stateTag": "State1"
+        "frame": "yes",
+        "startTag": "Start1",
+        "doneTag": "Done1",
+        "jamTag": "Jam1",
+        "seconds": 16.0,
+        "spread": 0.08,
+        "jamShare": 0.02,
+        "jamSeconds": 60.0,
+        "seed": 1
       }
     },
     {
@@ -149,7 +157,15 @@
       "rotationY": 0,
       "params": {
         "tool": "press",
-        "stateTag": "State2"
+        "frame": "yes",
+        "startTag": "Start2",
+        "doneTag": "Done2",
+        "jamTag": "Jam2",
+        "seconds": 12.0,
+        "spread": 0.05,
+        "jamShare": 0.01,
+        "jamSeconds": 40.0,
+        "seed": 2
       }
     },
     {
@@ -213,7 +229,15 @@
       "rotationY": 0,
       "params": {
         "tool": "gears",
-        "stateTag": "State3"
+        "frame": "yes",
+        "startTag": "Start3",
+        "doneTag": "Done3",
+        "jamTag": "Jam3",
+        "seconds": 14.0,
+        "spread": 0.12,
+        "jamShare": 0.03,
+        "jamSeconds": 45.0,
+        "seed": 3
       }
     },
     {
@@ -277,7 +301,15 @@
       "rotationY": 0,
       "params": {
         "tool": "housing",
-        "stateTag": "State4"
+        "frame": "yes",
+        "startTag": "Start4",
+        "doneTag": "Done4",
+        "jamTag": "Jam4",
+        "seconds": 11.0,
+        "spread": 0.1,
+        "jamShare": 0.015,
+        "jamSeconds": 30.0,
+        "seed": 4
       }
     },
     {
@@ -326,6 +358,30 @@
         "width": 0.5,
         "active": true,
         "tag": "Stop5"
+      }
+    },
+    {
+      "id": "machine5",
+      "type": "part",
+      "packageId": "hds.station",
+      "name": "Load tester machine",
+      "position": [
+        6.175,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "params": {
+        "tool": "none",
+        "frame": "no",
+        "startTag": "Start5",
+        "doneTag": "Done5",
+        "jamTag": "Jam5",
+        "seconds": 13.0,
+        "spread": 0.03,
+        "jamShare": 0.005,
+        "jamSeconds": 90.0,
+        "seed": 5
       }
     },
     {

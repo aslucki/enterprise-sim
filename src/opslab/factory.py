@@ -26,8 +26,9 @@ SPEED = 0.5  # m/s
 FIRST_STOP = 1.5
 PITCH = 1.2
 UNIT_LENGTH = 0.25  # of the carrier in parts/hds.gear-motor
-# What each station does, in order: the tool its machine carries. The last one is the tester, under the reader.
-TOOLS = ("winder", "press", "gears", "housing")
+# What each station does, in order: the tool its machine carries. The last one is the tester, which has no portal of
+# its own: it stands under the reader.
+TOOLS = ("winder", "press", "gears", "housing", "none")
 PARTS = ("hds.gear-motor", "hds.station")
 SENSOR_BEFORE_STOP = 0.12
 REJECT_AFTER_TESTER = 1.0
@@ -55,7 +56,8 @@ def _eye(id: str, name: str, x: float, tag: str) -> dict:
                  tag=tag)  # fmt: skip
 
 
-def scene(line: Line) -> dict:
+def scene(line: Line, seed: int = 0, steady: bool = False) -> dict:
+    """The same seed gives the same process times and jams; `steady` switches both kinds of variation off."""
     stops = [FIRST_STOP + PITCH * i for i in range(len(line.stations))]
     reject = stops[-1] + REJECT_AFTER_TESTER
     end = reject + END_AFTER_REJECT
@@ -82,19 +84,26 @@ def scene(line: Line) -> dict:
                 tag=f"Stop{number}",
             )  # fmt: skip
         )
-        if number <= len(TOOLS):
-            parts.append(
-                _part(
-                    f"machine{number}",
-                    "hds.station",
-                    f"{station.name} machine",
-                    x - UNIT_LENGTH / 2,
-                    0,
-                    0,
-                    tool=TOOLS[number - 1],
-                    stateTag=f"State{number}",
-                )  # fmt: skip
-            )
+        parts.append(
+            _part(
+                f"machine{number}",
+                "hds.station",
+                f"{station.name} machine",
+                x - UNIT_LENGTH / 2,
+                0,
+                0,
+                tool=TOOLS[number - 1],
+                frame="no" if TOOLS[number - 1] == "none" else "yes",
+                startTag=f"Start{number}",
+                doneTag=f"Done{number}",
+                jamTag=f"Jam{number}",
+                seconds=station.process_seconds,
+                spread=0 if steady else station.process_spread,
+                jamShare=0 if steady else station.jam_share,
+                jamSeconds=station.jam_seconds,
+                seed=seed * 100 + number,
+            )  # fmt: skip
+        )
         parts.append(_eye(f"eye{number}", f"{station.name} sensor", x - SENSOR_BEFORE_STOP, f"Eye{number}"))
         parts.append(
             _part(
@@ -122,34 +131,28 @@ def scene(line: Line) -> dict:
     return {"version": 4, "parts": parts}
 
 
-def config(line: Line) -> str:
-    rows = [f"  ProcessTime{n} : TIME := T#{s.process_seconds:g}s;  (* {s.name} *)" for n, s in _numbered(line)]
-    return "\n".join(["(* Written by `opslab build-line` from enterprise/production.yaml. *)", "VAR_GLOBAL", *rows,
-                      "END_VAR", ""])  # fmt: skip
-
-
-def _numbered(line: Line):
-    return enumerate(line.stations, 1)
-
-
-def build(enterprise: Enterprise, line_id: str, folder: Path = FACTORY) -> Path:
+def line_in_3d(enterprise: Enterprise, line_id: str) -> Line:
     line = next((line for line in enterprise.lines if line.id == line_id), None)
     if line is None or any(s.process_seconds is None for s in line.stations):
         raise ValueError(f"line {line_id!r} has no process_seconds for its stations in production.yaml")
+    return line
+
+
+def build(enterprise: Enterprise, line_id: str, folder: Path = FACTORY) -> Path:
+    line = line_in_3d(enterprise, line_id)
     target = folder / line_id.lower()
-    (target / "plc").mkdir(parents=True, exist_ok=True)
+    target.mkdir(parents=True, exist_ok=True)
     tests = sorted(f"tests/{p.name}" for p in (target / "tests").glob("*.test.json"))
     project = {
         "version": 7,
         "name": f"{line.id} {line.name}",
         "packages": [f"parts/{part}" for part in PARTS],
         "scene": "scene.json",
-        "program": ["plc/config.st", "plc/program.st"],
+        "program": ["plc/program.st"],
         "tests": tests,
     }
     (target / "project.json").write_text(json.dumps(project, indent=2) + "\n")
     (target / "scene.json").write_text(json.dumps(scene(line), indent=2) + "\n")
-    (target / "plc" / "config.st").write_text(config(line))
     return target
 
 

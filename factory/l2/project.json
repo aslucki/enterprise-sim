@@ -7,7 +7,6 @@
   ],
   "scene": "scene.json",
   "program": [
-    "plc/config.st",
     "plc/program.st"
   ],
   "tests": [

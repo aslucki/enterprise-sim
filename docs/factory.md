@@ -2,19 +2,20 @@
 
 One line, L2 (gear motors), runs as a physical simulation in
 [Open Industry Project](https://github.com/Open-Industry-Project/Open-Industry-Project) (MIT), controlled by a PLC
-program in Structured Text. Units ride a belt through five stations; each holds its unit with a blade stop for its
-process time and releases it when the next station is empty. The tester reads each unit as good or bad, and bad ones
-are pushed into a bin.
+program in Structured Text. Units ride a belt through five stations. Each station holds its unit with a blade stop,
+starts its machine, and releases the unit when the machine reports done and the next station is empty. The tester
+reads each unit as good or bad, and bad ones are pushed into a bin.
 
-Every station has its own stop because a unit is held still while it is worked on. The unit (a gear motor on its
-carrier) and the machines over the belt are custom parts made for this line. The machines are for show: they move
-while the PLC says the station is working.
+The machines are the plant, the PLC only controls it. A machine takes a different time for every unit and now and then
+jams for a while; how much is set for each station in [enterprise/](../enterprise/). The same seed gives the same
+times and jams. Every station has its own stop because a unit is held still while it is worked on. The unit (a gear
+motor on its carrier) and the machines are custom parts made for this line.
 
 | Path | Content |
 |---|---|
 | [factory/l2/plc/program.st](../factory/l2/plc/program.st) | The control program, written by hand |
-| [factory/l2/scene.json](../factory/l2/scene.json), [config.st](../factory/l2/plc/config.st) | The layout and station times, written from [enterprise/](../enterprise/) by `uv run opslab build-line L2` |
-| [factory/l2/parts/](../factory/l2/parts/) | The gear motor and the station machine |
+| [factory/l2/scene.json](../factory/l2/scene.json) | The layout and the machines' figures, written from [enterprise/](../enterprise/) by `uv run opslab build-line L2` |
+| [factory/l2/parts/](../factory/l2/parts/) | The gear motor and the station machine, which does the timing |
 | [factory/l2/tests/](../factory/l2/tests/) | What the line must do: pass units through, sort out bad ones, survive a faulty station |
 
 ## Running it
@@ -52,9 +53,19 @@ npm run test-project -- ../enterprise_sim/factory/l2 --only flow.test.json --tra
 
 `--trace` lists every change of the chosen signals in simulated time, which is how a run is measured.
 
+## Measuring
+
+```bash
+uv run opslab measure L2 --hours 24
+```
+
+runs the line headless twice, with its variation and without, and prints units made, how much output the variation
+costs, and for each station the share of time it was working, blocked by the next one, waiting for a unit and jammed.
+It takes some minutes.
+
 ## What it does not show yet
 
-- Every unit takes exactly the same time, and nothing jams: there is no variation to measure until it is added.
+- The times, spreads and jam rates are invented; only their effect on each other is simulated.
 - Breakdowns and maintenance are not in the 3D line; they stay statistical in the [yearly simulation](simulation.md).
 - Parts do not run out, and results do not yet flow into the yearly simulation.
 - 3% of units are bad, far more than on the real line, so that rejects appear in a short run.

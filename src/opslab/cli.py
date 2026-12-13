@@ -8,7 +8,7 @@ from pathlib import Path
 
 import httpx
 
-from opslab import economics, factory, opcua, rates
+from opslab import economics, factory, measure, opcua, rates
 from opslab.erp.actions import Books
 from opslab.erp.book import Booker
 from opslab.erp.client import Client, ErpError
@@ -116,6 +116,10 @@ def main() -> None:
     command.add_argument("line", help="a line id from production.yaml, e.g. L2")
     command = commands.add_parser("line", help="open a line in 3D and show its signals, until the window is closed")
     command.add_argument("line", nargs="?", default="L2")
+    command = commands.add_parser("measure", help="run a 3D line without graphics and count output and losses")
+    command.add_argument("line", nargs="?", default="L2")
+    command.add_argument("--hours", type=float, default=24, help="simulated hours (24 take some minutes)")
+    command.add_argument("--seed", type=int, default=1, help="the same seed gives the same run")
     command = commands.add_parser("watch", help="show the variables of an OPC UA server, such as the 3D line")
     command.add_argument("--url", default=opcua.DEFAULT_URL)
     command.add_argument("--once", action="store_true", help="read once instead of refreshing")
@@ -142,6 +146,12 @@ def main() -> None:
             opcua.follow(opcua.DEFAULT_URL, alive=lambda: app.poll() is None)
         except KeyboardInterrupt:
             app.terminate()
+    elif args.command == "measure":
+        try:
+            line = factory.line_in_3d(load(), args.line)
+            print(measure.report(*measure.compare(line, args.hours, args.seed)))
+        except (ValueError, RuntimeError, OSError) as error:
+            sys.exit(f"error: {error}")
     elif args.command == "watch":
         try:
             opcua.watch(args.url, once=args.once)

@@ -15,6 +15,7 @@ ERPNext records each event as it occurs, and the same events are written to a lo
 | On the due date | Shipping and invoicing | An order leaves when its whole quantity is in stock |
 | By payment terms | Payments | In EUR, at the NBP rate of the day |
 | Month end, then the 10th | Payroll and overheads | Booked in PLN; EUR is changed to pay them |
+| The 25th | VAT | Last month's output less input VAT is declared and paid; an excess of input VAT carries over |
 
 ## Scenarios
 
@@ -66,6 +67,6 @@ happened, and Sales and Purchase Orders carry only a date.
 - Overtime, expediting, second suppliers: the company cannot yet react beyond its planning rules.
 - Changeovers between products.
 - Labour and overhead in product cost: stock is valued at materials only.
-- VAT settlement, corporate income tax, depreciation postings (depreciation is paid with other overheads).
+- Corporate income tax, depreciation postings (depreciation is paid with other overheads).
 - A starting order book, receivables or payables: the first weeks of a run are a warm-up.
 - The supplier's invoice arrives with the goods.

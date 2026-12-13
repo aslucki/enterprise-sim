@@ -54,6 +54,11 @@ class Booker:
                 self.costs[case] = name
             case "monthly costs paid":
                 return books.pay_costs(self.costs[case], at.date())
+            case "vat return filed":
+                name = books.declare_vat(data["month"])
+            case "vat paid":
+                return books.pay_vat(at.date())
+
             # Shop-floor happenings an ERP has no document for; they live in the event log.
             case "line broke down" | "line repaired" | "line waited for parts":
                 return []

@@ -236,20 +236,45 @@ class Books:
         return self.journal(day, "Monthly payroll and overheads", rows)
 
     def pay_costs(self, accrual: str, day: date) -> list[str]:
-        """Change enough EUR into PLN, then settle the liabilities of one month."""
-        owed = {
-            row["account"]: row["credit"] for row in self.erp.get("Journal Entry", accrual)["accounts"] if row["credit"]
-        }
+        """Settle the liabilities of one month's payroll and overheads."""
         numbers = {name: number for number, name in self.accounts.items()}
-        total, rate = sum(owed.values()), self.rate(day)
+        owed = {
+            numbers[row["account"]]: row["credit"]
+            for row in self.erp.get("Journal Entry", accrual)["accounts"]
+            if row["credit"]
+        }
+        return self._pay_in_pln(owed, day, "Payroll and overheads")
+
+    def _pay_in_pln(self, owed: dict[str, float], day: date, remark: str) -> list[str]:
+        """Change enough EUR into PLN, then pay. `owed` maps a liability account to a PLN amount."""
+        total, rate = round(sum(owed.values()), 2), self.rate(day)
         eur = round(total / rate, 2)
         # A one grosz rounding difference from the conversion goes to the rounding account.
-        rounding = round(eur * rate, 2) - total
+        rounding = round(eur * rate - total, 2)
         exchange = [("130", total, {}), ("131", -eur, {"exchange_rate": rate})]
-        if abs(rounding) >= 0.005:
+        if rounding:
             exchange.append(("769", rounding, {}))
-        rows = [(numbers[account], amount, {}) for account, amount in owed.items()] + [("130", -total, {})]
-        return [self.journal(day, "Currency exchange", exchange), self.journal(day, "Payroll and overheads", rows)]
+        rows = [(number, amount, {}) for number, amount in owed.items()] + [("130", -total, {})]
+        return [self.journal(day, "Currency exchange", exchange), self.journal(day, remark, rows)]
+
+    # VAT
+
+    def declare_vat(self, month: int) -> str:
+        """Move the month's VAT from the input and output accounts to the settlement account, from the ledger."""
+        first = date(2026, month, 1)
+        last = date(2026, month + 1, 1) - timedelta(days=1) if month < 12 else date(2026, 12, 31)
+        balances = self.balances(first, last)
+        rows = [(n, -balances[n], {}) for n in ("221", "222", "223", "224") if abs(balances.get(n, 0)) >= 0.005]
+        net = round(sum(amount for _, amount, _ in rows), 2)
+        if net:
+            rows.append(("225", -net, {}))
+        # Dated at the end of the period it belongs to, although it is prepared the following month.
+        return self.journal(last, f"VAT return {first:%Y-%m}", rows)
+
+    def pay_vat(self, day: date) -> list[str]:
+        """Pay whatever the settlement account owes; an excess of input VAT is netted there by itself."""
+        owed = round(-self.balances().get("225", 0), 2)
+        return self._pay_in_pln({"225": owed}, day, "VAT payment") if owed > 0 else []
 
     # Production
 
@@ -305,12 +330,14 @@ class Books:
                     item["qty"] = item["transfer_qty"] = qty - scrap
         return self._submit("Stock Entry", doc)["name"]
 
-    def balances(self) -> dict[str, float]:
-        """Debit minus credit per account number, in PLN."""
+    def balances(self, first: date | None = None, last: date | None = None) -> dict[str, float]:
+        """Debit minus credit per account number, in PLN, optionally for entries posted in a period."""
         names = {name: number for number, name in self.accounts.items()}
         result: dict[str, float] = {}
-        rows = self.erp.list("GL Entry", {"company": self.company, "is_cancelled": 0}, ("account", "debit", "credit"))
-        for row in rows:
+        filters = {"company": self.company, "is_cancelled": 0}
+        if first and last:
+            filters["posting_date"] = ["between", [first.isoformat(), last.isoformat()]]
+        for row in self.erp.list("GL Entry", filters, ("account", "debit", "credit")):
             number = names[row["account"]]
             result[number] = result.get(number, 0) + row["debit"] - row["credit"]
         return dict(sorted(result.items()))

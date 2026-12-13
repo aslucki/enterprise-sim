@@ -51,7 +51,7 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
                 total["waiting_hours"] += data["hours"]
             case "customer paid":
                 total["cash"] += data["amount"]
-            case "supplier paid":
+            case "supplier paid" | "vat paid":
                 total["cash"] -= data["amount"]
             case "monthly costs paid":
                 costs = data["costs"]

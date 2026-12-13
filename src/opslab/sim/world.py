@@ -81,6 +81,9 @@ class World:
         }
         self.time_to_failure = {line: self._next_failure(line) for line in self.lines}
         self.penalties_due = 0.0
+        # Domestic VAT by month of invoice. Reverse-charged VAT on imports cancels itself out and never costs cash.
+        self.output_vat: Counter = Counter()
+        self.input_vat: Counter = Counter()
 
         self.part_stock = {p: float(round(self.part_target[p])) for p in self.parts}
         self.finished = {p: self._safety(p) for p in self.products}
@@ -139,6 +142,7 @@ class World:
         for line in self.lines.values():
             self.env.process(self.run_line(line))
         self.env.process(self.month_end())
+        self.env.process(self.vat_returns())
         end = datetime.combine(last_day + timedelta(days=1), time())
         self.env.run(until=(end - datetime.combine(START, time())) / timedelta(minutes=1))
 
@@ -335,6 +339,7 @@ class World:
 
         def invoice():
             self.emit("supplier invoice booked", case, "finance", supplier=supplier_id)
+            self.input_vat[self.now.month] += payable - value
             paid = working_day_from(self.now.date() + timedelta(days=supplier.payment_days))
             self.later(
                 self.moment(paid, 11),
@@ -387,6 +392,7 @@ class World:
         value = order.qty * self.products[order.product].price
         payable = value * (1 + DOMESTIC_VAT if customer.country == "PL" else 1)
         self.emit("sales invoice issued", order.id, "finance", customer=customer.id, amount=payable)
+        self.output_vat[self.now.month] += payable - value
         due = self.now.date() + timedelta(days=customer.payment_days)
         rules, chance = self.scenario.payments, self.chance["payments"]
         # Consumers in the web shop pay when they buy.
@@ -404,6 +410,23 @@ class World:
             qty * economics.material_cost(self.enterprise, self.products[p]) for p, qty in self.finished.items()
         )
         return parts + finished
+
+    def vat_returns(self):
+        """Each month's VAT is declared and paid by the 25th of the next one. An excess of input VAT carries over."""
+        carried = 0.0
+        for month in range(1, 12):
+            due = working_day_from(date(START.year, month + 1, 25))
+            yield self.until(self.moment(due, 9))
+            case = f"VAT-{month:02d}"
+            output, paid_on_purchases = self.output_vat[month], self.input_vat[month]
+            net = output - paid_on_purchases - carried
+            carried = max(0.0, -net)
+            self.emit("vat return filed", case, "finance", month=month, output=output, input=paid_on_purchases)
+            if net > 0:
+                self.later(
+                    self.now + timedelta(minutes=self.chance["timing"].randrange(30, 180)),
+                    lambda c=case, a=net: self.emit("vat paid", c, "finance", amount=a),
+                )
 
     def month_end(self):
         # Monthly amounts in EUR. Depreciation is part of "other" and is treated as paid like the rest.

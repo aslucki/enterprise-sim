@@ -145,3 +145,14 @@ def test_same_chances_under_different_policies():
         return [e.data for e in run_year(name).events if e.activity == "sales order received"]
 
     assert orders("motor-crisis") == orders("motor-crisis-buffered")
+
+
+def test_each_months_vat_is_paid_the_following_month(years):
+    run = years["baseline"]
+    filed = {e.case: e for e in run.events if e.activity == "vat return filed"}
+    paid = {e.case: e for e in run.events if e.activity == "vat paid"}
+    assert len(filed) == 10  # January to October; November is due after the end of the run
+    for event in filed.values():
+        assert event.time.month == event.data["month"] + 1 and event.time.day >= 25
+        assert event.data["output"] > 0
+    assert paid and all(paid[case].time > filed[case].time for case in paid)

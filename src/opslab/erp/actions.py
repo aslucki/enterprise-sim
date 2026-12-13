@@ -217,7 +217,7 @@ class Books:
         }
         return self._submit("Journal Entry", values)["name"]
 
-    def book_costs(self, departments: dict[str, float], other: float, day: date) -> str:
+    def book_costs(self, departments: dict[str, float], other: float, penalties: float, day: date) -> str:
         """The month's payroll and overheads, given in EUR, booked as PLN liabilities."""
         rate = self.rate(day)
         rows, wages_total, social_total = [], 0.0, 0.0
@@ -228,7 +228,11 @@ class Books:
             rows += [("405", wages, centre), ("406", social, centre)]
             wages_total, social_total = wages_total + wages, social_total + social
         other_pln = round(other * rate, 2)
-        rows += [("403", other_pln, {}), ("231", -wages_total, {}), ("229", -social_total, {}), ("240", -other_pln, {})]
+        penalties_pln = round(penalties * rate, 2)
+        rows += [("403", other_pln, {}), ("231", -wages_total, {}), ("229", -social_total, {})]
+        rows.append(("240", -round(other_pln + penalties_pln, 2), {}))
+        if penalties_pln:
+            rows.append(("762", penalties_pln, {}))
         return self.journal(day, "Monthly payroll and overheads", rows)
 
     def pay_costs(self, accrual: str, day: date) -> list[str]:
@@ -266,19 +270,26 @@ class Books:
     def start(self, work_order: str, qty: int, at: datetime) -> str:
         return self._stock_entry(work_order, "Material Transfer for Manufacture", qty, at)
 
-    def finish(self, work_order: str, qty: int, segments: list[tuple[datetime, datetime]], at: datetime) -> str:
-        """Record the hours worked, one time log per stretch within a shift, then receive the goods."""
+    def finish(
+        self, work_order: str, qty: int, scrap: int, segments: list[tuple[datetime, datetime]], at: datetime
+    ) -> str:
+        """Record the hours worked, one time log per stretch within a shift, then receive the good units."""
         for row in self.erp.list("Job Card", {"work_order": work_order}):
             card = self.erp.get("Job Card", row["name"])
             card["time_logs"] = [
-                {"from_time": str(begin), "to_time": str(end), "completed_qty": qty if i == len(segments) - 1 else 0}
+                {
+                    "from_time": str(begin),
+                    "to_time": str(end),
+                    "completed_qty": qty - scrap if i == len(segments) - 1 else 0,
+                }
                 for i, (begin, end) in enumerate(segments)
             ]
             card["posting_date"] = at.date().isoformat()
+            card["process_loss_qty"] = scrap
             self.erp.update("Job Card", row["name"], card | {"docstatus": 1})
-        return self._stock_entry(work_order, "Manufacture", qty, at)
+        return self._stock_entry(work_order, "Manufacture", qty, at, scrap)
 
-    def _stock_entry(self, work_order: str, purpose: str, qty: int, at: datetime) -> str:
+    def _stock_entry(self, work_order: str, purpose: str, qty: int, at: datetime, scrap: int = 0) -> str:
         doc = self.erp.call(
             "erpnext.manufacturing.doctype.work_order.work_order.make_stock_entry",
             work_order_id=work_order,
@@ -286,6 +297,12 @@ class Books:
             qty=qty,
         )
         doc.update(_posted(at))
+        if scrap:
+            # All materials are consumed; only the good units go into stock and carry their cost.
+            doc["process_loss_qty"] = scrap
+            for item in doc["items"]:
+                if item.get("is_finished_item"):
+                    item["qty"] = item["transfer_qty"] = qty - scrap
         return self._submit("Stock Entry", doc)["name"]
 
     def balances(self) -> dict[str, float]:

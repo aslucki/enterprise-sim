@@ -6,7 +6,9 @@ import pytest
 
 from opslab.profile import load
 from opslab.sim.calendar import is_working_day, schedule
+from opslab.sim.measures import measure
 from opslab.sim.run import simulate
+from opslab.sim.scenario import load_scenario
 from opslab.sim.world import World
 
 UNTIL = date(2026, 3, 31)
@@ -93,9 +95,53 @@ def test_customer_orders_arrive_on_working_days(run):
 
 def test_same_seed_gives_the_same_run_and_another_seed_does_not(tmp_path):
     def log(seed: int, folder: str) -> str:
-        _, path = simulate(load(), date(2026, 2, 27), seed, log=lambda _: None, runs=tmp_path / folder)
-        return path.read_text()
+        scenario = load_scenario("baseline")
+        return simulate(load(), date(2026, 2, 27), seed, scenario, runs=tmp_path / folder).log.read_text()
 
     assert log(1, "a") == log(1, "b")
     assert log(1, "a") != log(2, "c")
     assert Counter(json.loads(line)["activity"] for line in log(1, "a").splitlines())["opening balances"] == 1
+
+
+YEAR_END = date(2026, 11, 30)
+
+
+def run_year(name: str):
+    return simulate(load(), YEAR_END, 1, load_scenario(name), runs=None)
+
+
+@pytest.fixture(scope="module")
+def years():
+    return {name: run_year(name) for name in ["calm", "baseline", "motor-crisis"]}
+
+
+def test_disruptions_happen_and_cost_something(years):
+    results = {name: measure(load(), run.events, YEAR_END, date(2026, 3, 1)) for name, run in years.items()}
+    calm, baseline, crisis = results["calm"], results["baseline"], results["motor-crisis"]
+    assert calm["breakdown_hours"] == calm["scrapped"] == calm["late_deliveries"] == calm["penalties"] == 0
+    assert baseline["breakdown_hours"] > 0 and baseline["scrapped"] > 0 and baseline["late_deliveries"] > 0
+    assert crisis["on_time_oem"] < baseline["on_time_oem"] <= calm["on_time_oem"]
+    assert crisis["profit"] < baseline["profit"] < calm["profit"]
+
+
+def test_disrupted_run_keeps_stock_and_line_time_consistent(years):
+    run = years["motor-crisis"]
+    assert min(run.world.part_stock.values()) >= -1e-6
+    assert min(run.world.finished.values()) >= 0
+    busy: dict[str, list] = {}
+    for event in run.events:
+        if event.activity == "production finished":
+            assert 0 <= event.data["scrap"] < event.data["qty"]
+            busy.setdefault(event.actor, []).extend(event.data["segments"])
+    for line, segments in busy.items():
+        ordered = sorted(segments)
+        assert all(a[1] <= b[0] for a, b in zip(ordered, ordered[1:], strict=False)), line
+
+
+def test_same_chances_under_different_policies():
+    """A scenario that changes only the company's rules must face the same customers."""
+
+    def orders(name: str):
+        return [e.data for e in run_year(name).events if e.activity == "sales order received"]
+
+    assert orders("motor-crisis") == orders("motor-crisis-buffered")

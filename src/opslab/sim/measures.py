@@ -1,0 +1,101 @@
+"""Performance by month, computed from the event log alone so that any run can be measured the same way."""
+
+from datetime import date
+
+from opslab.profile import Enterprise
+
+SEGMENTS = ("oem", "b2b", "own")
+
+
+def measure(enterprise: Enterprise, events: list, until: date, since: date | None = None) -> dict[str, float]:
+    """Measures over the days `since` to `until`. Events are the world's Event objects."""
+    since = since or date(until.year, 1, 1)
+    segment = {c.id: c.segment for c in enterprise.customers}
+    due: dict[str, tuple[str, date]] = {}
+    shipped: dict[str, date] = {}
+    total = dict.fromkeys(
+        ["revenue", "materials", "fixed_costs", "penalties", "produced", "scrapped", "breakdown_hours"]
+        + ["waiting_hours", "late_deliveries", "cash"],
+        0.0,
+    )
+    stock, days_late = [], []
+    for event in events:
+        day, data = event.time.date(), event.data
+        if day > until:
+            break
+        inside = day >= since
+        match event.activity:
+            case "opening balances":
+                total["cash"] += data["cash_eur"]
+            case "sales order received":
+                due[event.case] = (segment[data["customer"]], data["due"])
+            case "goods shipped":
+                shipped[event.case] = day
+                if inside:
+                    total["revenue"] += data["value"]
+                    total["materials"] += data["material_cost"]
+                    if data["days_late"]:
+                        days_late.append(data["days_late"])
+            case "goods received" if inside:
+                total["late_deliveries"] += bool(data["days_late"])
+            case "production finished" if inside:
+                total["produced"] += data["qty"]
+                total["scrapped"] += data["scrap"]
+                unit = next(p for p in enterprise.products if p.id == data["product"])
+                prices = {p.id: p.price for p in enterprise.parts}
+                total["materials"] += data["scrap"] * sum(prices[k] * q for k, q in unit.bom.items())
+            case "line repaired" if inside:
+                total["breakdown_hours"] += data["hours"]
+            case "line waited for parts" if inside:
+                total["waiting_hours"] += data["hours"]
+            case "customer paid":
+                total["cash"] += data["amount"]
+            case "supplier paid":
+                total["cash"] -= data["amount"]
+            case "monthly costs paid":
+                costs = data["costs"]
+                total["cash"] -= sum(costs["departments"].values()) + costs["other"] + costs["penalties"]
+            case "monthly costs booked" if inside:
+                costs = data["costs"]
+                total["fixed_costs"] += sum(costs["departments"].values()) + costs["other"]
+                total["penalties"] += costs["penalties"]
+                stock.append(data["stock_eur"])
+
+    result = dict(total)
+    for name in SEGMENTS:
+        wanted = [(case, d) for case, (s, d) in due.items() if s == name and since <= d <= until]
+        on_time = sum(case in shipped and shipped[case] <= d for case, d in wanted)
+        result[f"on_time_{name}"] = on_time / len(wanted) if wanted else 1.0
+    result["days_late"] = sum(days_late) / len(days_late) if days_late else 0.0
+    result["stock"] = sum(stock) / len(stock) if stock else 0.0
+    result["profit"] = total["revenue"] - total["materials"] - total["fixed_costs"] - total["penalties"]
+    return result
+
+
+# (key, label, format)
+ROWS = [
+    ("on_time_oem", "OEM orders on time", "{:.0%}"),
+    ("on_time_b2b", "B2B orders on time", "{:.0%}"),
+    ("on_time_own", "Own-product orders on time", "{:.0%}"),
+    ("days_late", "Days late, when late", "{:.1f}"),
+    ("revenue", "Revenue, EUR M", "{:.2f}"),
+    ("penalties", "Late penalties, EUR k", "{:.0f}"),
+    ("profit", "Operating profit, EUR M", "{:.2f}"),
+    ("cash", "Cash at the end, EUR M", "{:.2f}"),
+    ("stock", "Average month-end stock, EUR M", "{:.2f}"),
+    ("late_deliveries", "Late supplier deliveries", "{:.0f}"),
+    ("breakdown_hours", "Breakdown hours", "{:.0f}"),
+    ("waiting_hours", "Hours waiting for parts", "{:.0f}"),
+    ("scrapped", "Units scrapped, thousand", "{:.1f}"),
+]
+SCALE = {"revenue": 1e-6, "profit": 1e-6, "cash": 1e-6, "stock": 1e-6, "penalties": 1e-3, "scrapped": 1e-3}
+
+
+def table(columns: dict[str, dict[str, float]]) -> str:
+    """One column per named set of measures."""
+    width = max(12, *(len(name) + 2 for name in columns))
+    out = [" " * 32 + "".join(f"{name:>{width}}" for name in columns)]
+    for key, label, style in ROWS:
+        cells = (style.format(c[key] * SCALE.get(key, 1)) for c in columns.values())
+        out.append(f"{label:32}" + "".join(f"{cell:>{width}}" for cell in cells))
+    return "\n".join(out)

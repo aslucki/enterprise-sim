@@ -1,0 +1,5 @@
+# The baseline year, and the only motor supplier stops delivering for two months from September.
+extends: baseline
+supply:
+  outages:
+    - {supplier: S01, from: 2026-09-01, to: 2026-10-31}

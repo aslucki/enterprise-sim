@@ -5,7 +5,7 @@ production and the business environment interact, and what AI changes when added
 suppliers, products and figures are invented and describe no real business.
 
 **Status:** the company and its processes are defined and its master data loads into a local ERPNext. The company runs in simulated time,
-from customer orders to payments, without disruptions so far.
+from customer orders to payments, with disruptions and scenario comparison.
 
 ## Try it
 
@@ -44,9 +44,9 @@ not duplicated, and records removed from the files are left in place. To start o
 ## Simulate
 
 ```bash
-uv run opslab simulate                      # first quarter of 2026, booked in ERPNext (several minutes)
-uv run opslab simulate --no-erp             # the same without ERPNext, in seconds
-uv run opslab simulate --until 2026-06-30 --seed 7
+uv run opslab simulate                                 # 1 January 2026 to today, booked in ERPNext (about 10 minutes)
+uv run opslab simulate --no-erp --scenario motor-crisis  # the same without ERPNext, in seconds
+uv run opslab compare calm baseline motor-crisis       # measures side by side
 ```
 
 A run that books into ERPNext needs one without postings: `infra/erpnext/reset.sh` empties it (containers keep
@@ -66,4 +66,5 @@ Exchange rates come from the National Bank of Poland and are stored in [referenc
 | [docs/simulation.md](docs/simulation.md) | How the simulation behaves, its event log and limits |
 | [infra/erpnext/](infra/erpnext/) | Local ERPNext |
 | [reference/](reference/) | External reference data |
+| [scenarios/](scenarios/) | What goes wrong and which rules the company follows |
 | [src/opslab/](src/opslab/) | Validation, simulation and ERPNext integration |

@@ -2,10 +2,6 @@
 
 from math import ceil
 
-# Working days of forecast demand kept as finished goods. B2B products are made to order.
-FINISHED_SAFETY_DAYS = {"oem": 4, "b2b": 0, "own": 10}
-PART_SAFETY_DAYS = 10
-PURCHASE_REVIEW_DAYS = 5
 PURCHASE_LOT = 500
 PRODUCTION_LOT = 100
 PRIORITY = {"oem": 0, "b2b": 1, "own": 2}
@@ -21,9 +17,9 @@ def production_quantity(open_orders: float, safety: float, stock: float, schedul
     return 0 if lot < 0.2 * max_lot and open_orders <= stock + scheduled else lot
 
 
-def part_target(daily_use: float, lead_time_days: int) -> float:
+def part_target(daily_use: float, lead_time_days: int, review_days: float, safety_days: float) -> float:
     """Stock on hand plus on order that covers the lead time, one review period and the safety days."""
-    return daily_use * (lead_time_days * 5 / 7 + PURCHASE_REVIEW_DAYS + PART_SAFETY_DAYS)
+    return daily_use * (lead_time_days * 5 / 7 + review_days + safety_days)
 
 
 def purchase_quantity(target: float, on_hand: float, on_order: float, reserved: float) -> int:

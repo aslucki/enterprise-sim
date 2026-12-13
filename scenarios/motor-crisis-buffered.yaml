@@ -1,0 +1,4 @@
+# The same crisis for a company that keeps six weeks of safety stock for parts instead of two.
+extends: motor-crisis
+policy:
+  part_safety_days: 30

@@ -11,10 +11,11 @@ from opslab import economics
 from opslab.profile import Enterprise, Line
 from opslab.sim import policy
 from opslab.sim.calendar import is_working_day, schedule, working_day_from
+from opslab.sim.scenario import Scenario
 
 START = date(2026, 1, 1)
 OPENING_CASH = 3_000_000  # EUR
-DEMAND_SPREAD = 0.15
+DOMESTIC_VAT = 0.23
 
 
 @dataclass
@@ -34,6 +35,7 @@ class SalesOrder:
     qty: int
     due: date
     shipped: datetime | None = None
+    penalised: bool = False
 
 
 @dataclass
@@ -44,9 +46,13 @@ class WorkOrder:
 
 
 class World:
-    def __init__(self, enterprise: Enterprise, seed: int, emit):
+    def __init__(self, enterprise: Enterprise, seed: int, emit, scenario: Scenario | None = None):
         self.enterprise = enterprise
-        self.rng = random.Random(seed)
+        self.scenario = scenario or Scenario()
+        # Separate streams, so that changing one thing in an experiment does not reshuffle all the other chances.
+        self.chance = {name: random.Random(f"{seed}-{name}") for name in ["timing", "demand", "supply", "payments"]} | {
+            line.id: random.Random(f"{seed}-{line.id}") for line in enterprise.lines
+        }
         self.emit_event = emit
         self.env = simpy.Environment()
         self.products = {p.id: p for p in enterprise.products}
@@ -63,10 +69,18 @@ class World:
         for product in enterprise.products:
             for part, qty in product.bom.items():
                 self.daily_use[part] += qty * self.daily_demand[product.id]
+        rules = self.scenario.policy
         self.part_target = {
-            p: policy.part_target(self.daily_use[p], self.suppliers[self.parts[p].supplier].lead_time_days)
+            p: policy.part_target(
+                self.daily_use[p],
+                self.suppliers[self.parts[p].supplier].lead_time_days,
+                rules.purchase_review_days,
+                rules.part_safety_days,
+            )
             for p in self.parts
         }
+        self.time_to_failure = {line: self._next_failure(line) for line in self.lines}
+        self.penalties_due = 0.0
 
         self.part_stock = {p: float(round(self.part_target[p])) for p in self.parts}
         self.finished = {p: self._safety(p) for p in self.products}
@@ -86,8 +100,9 @@ class World:
     def until(self, moment: datetime):
         return self.env.timeout(max(0, (moment - self.now) / timedelta(minutes=1)))
 
-    def moment(self, day: date, hour: int, spread_minutes: int = 45) -> datetime:
-        return datetime.combine(day, time(hour)) + timedelta(seconds=self.rng.randrange(spread_minutes * 60))
+    def moment(self, day: date, hour: int, spread_minutes: int = 45, stream: str = "timing") -> datetime:
+        seconds = self.chance[stream].randrange(spread_minutes * 60)
+        return datetime.combine(day, time(hour)) + timedelta(seconds=seconds)
 
     def emit(self, activity: str, case: str, actor: str, **data) -> None:
         self.emit_event(Event(self.now, activity, case, actor, data))
@@ -114,7 +129,7 @@ class World:
 
     def run(self, last_day: date) -> None:
         self.emit("opening balances", "OPEN", "finance", cash_eur=OPENING_CASH, parts=dict(self.part_stock),
-                  finished={p: q for p, q in self.finished.items() if q})  # fmt: skip
+                  finished={p: q for p, q in self.finished.items() if q}, stock_eur=self.stock_value())  # fmt: skip
         self.env.process(self.demand())
         self.env.process(self.daily(5, self.plan_production))
         # Weekly purchasing; 0 is Monday.
@@ -131,25 +146,31 @@ class World:
 
     def demand(self):
         """Each customer orders each of its products once a week; the OEM always on Monday morning."""
+        chance, pattern = self.chance["demand"], self.scenario.demand
         monday = START + timedelta(days=7 - START.weekday())
         while True:
             week = []
             for customer in self.customers.values():
                 for product, annual in customer.demand.items():
-                    step = 100 if customer.segment == "oem" else 10
-                    spread = self.rng.uniform(1 - DEMAND_SPREAD, 1 + DEMAND_SPREAD)
-                    qty = max(step, round(annual / 52 * spread / step) * step)
                     oem = customer.segment == "oem"
-                    day = working_day_from(monday + timedelta(days=0 if oem else self.rng.randrange(5)))
-                    week.append((self.moment(day, 7 if oem else self.rng.randrange(8, 16)), customer.id, product, qty))
-            for moment, customer, product, qty in sorted(week):
+                    step = 100 if oem else 10
+                    factor = chance.uniform(1 - pattern.spread, 1 + pattern.spread) * pattern.season[monday.month - 1]
+                    rush = oem and chance.random() < pattern.rush_probability
+                    if rush:
+                        factor *= 1 + pattern.rush_extra
+                    qty = max(step, round(annual / 52 * factor / step) * step)
+                    day = working_day_from(monday + timedelta(days=0 if oem else chance.randrange(5)))
+                    hour = 7 if oem else chance.randrange(8, 16)
+                    lead = pattern.rush_lead_days if rush else customer.lead_time_days
+                    week.append((self.moment(day, hour, stream="demand"), customer.id, product, qty, lead))
+            for moment, customer, product, qty, lead in sorted(week):
                 yield self.until(moment)
-                self.take_order(customer, product, qty)
+                self.take_order(customer, product, qty, lead)
             monday += timedelta(days=7)
             yield self.until(datetime.combine(monday, time()))
 
-    def take_order(self, customer: str, product: str, qty: int) -> None:
-        due = working_day_from(self.now.date() + timedelta(days=self.customers[customer].lead_time_days))
+    def take_order(self, customer: str, product: str, qty: int, lead_days: int) -> None:
+        due = working_day_from(self.now.date() + timedelta(days=lead_days))
         order = SalesOrder(self.next_id("SO"), customer, product, qty, due)
         self.sales_orders.append(order)
         self.emit("sales order received", order.id, "sales", customer=customer, product=product, qty=qty, due=due)
@@ -160,7 +181,7 @@ class World:
     # Production
 
     def _safety(self, product: str) -> int:
-        days = policy.FINISHED_SAFETY_DAYS[self.segment[product]]
+        days = self.scenario.policy.finished_safety_days[self.segment[product]]
         return round(self.daily_demand[product] * days / 100) * 100
 
     def _max_lot(self, product: str) -> float:
@@ -202,28 +223,79 @@ class World:
 
     def run_line(self, line: Line):
         hours = self.enterprise.company.hours_per_shift
+        waiting_since = None
         while True:
             # A minute of work placed from now tells when the line is next staffed.
             opening = schedule(self.now, 1, line.shifts, hours)[0][0]
             yield self.until(opening)
-            ready = [w for w in self.queue if self.products[w.product].line == line.id and self._has_parts(w)]
+            queued = [w for w in self.queue if self.products[w.product].line == line.id]
+            ready = [w for w in queued if self._has_parts(w)]
+            if queued and not ready:
+                waiting_since = waiting_since or self.now
             if not ready:
                 yield self.env.timeout(60)
                 continue
             work = min(ready, key=self._urgency)
-            self.queue.remove(work)
-            product = self.products[work.product]
-            for part, per_unit in product.bom.items():
-                self.part_stock[part] -= per_unit * work.qty
-            self.in_production[work.product] += work.qty
-            minutes = work.qty * product.cycle_time / line.oee / 60
-            segments = schedule(self.now, minutes, line.shifts, hours)
-            self.emit("production started", work.id, line.id, product=work.product, qty=work.qty)
-            yield self.until(segments[-1][1])
-            self.in_production[work.product] -= work.qty
-            self.finished[work.product] += work.qty
-            self.busy_minutes[line.id] += minutes
-            self.emit("production finished", work.id, line.id, product=work.product, qty=work.qty, segments=segments)
+            if waiting_since:
+                idle = schedule(waiting_since, (self.now - waiting_since).total_seconds() / 60, line.shifts, hours)
+                lost = sum((min(b, self.now) - a).total_seconds() / 3600 for a, b in idle if a < self.now)
+                self.emit("line waited for parts", self.next_id("WAIT"), line.id, hours=round(lost, 2))
+                waiting_since = None
+            yield from self.make(line, work)
+
+    def _next_failure(self, line: str) -> float:
+        """Running minutes until the line next breaks down."""
+        between = self.scenario.production.hours_between_breakdowns
+        return self.chance[line].expovariate(1 / (between * 60)) if between else float("inf")
+
+    def _speed(self, line: Line) -> float:
+        """OEE is meant to include breakdowns and scrap. Those are simulated here, so take them out of the rate."""
+        p = self.scenario.production
+        available = 1.0
+        if p.hours_between_breakdowns:
+            repair = p.repair_hours + p.major_repair_probability * p.major_repair_hours
+            available = p.hours_between_breakdowns / (p.hours_between_breakdowns + repair)
+        good = 1 - p.scrap_rate - p.bad_lot_probability * p.bad_lot_scrap_rate
+        return min(1.0, line.oee / (available * good))
+
+    def make(self, line: Line, work: WorkOrder):
+        rules, chance = self.scenario.production, self.chance[line.id]
+        hours = self.enterprise.company.hours_per_shift
+        self.queue.remove(work)
+        product = self.products[work.product]
+        for part, per_unit in product.bom.items():
+            self.part_stock[part] -= per_unit * work.qty
+        self.in_production[work.product] += work.qty
+        self.emit("production started", work.id, line.id, product=work.product, qty=work.qty)
+
+        remaining = work.qty * product.cycle_time / self._speed(line) / 60
+        segments = []
+        while remaining > 0:
+            run = min(remaining, max(1.0, self.time_to_failure[line.id]))
+            stretch = schedule(self.now, run, line.shifts, hours)
+            segments += stretch
+            yield self.until(stretch[-1][1])
+            remaining -= run
+            self.time_to_failure[line.id] -= run
+            self.busy_minutes[line.id] += run
+            if self.time_to_failure[line.id] <= 0 and remaining > 0:
+                major = chance.random() < rules.major_repair_probability
+                repair = chance.expovariate(1 / (rules.major_repair_hours if major else rules.repair_hours)) * 60
+                down = schedule(self.now, max(15.0, repair), line.shifts, hours)
+                case = self.next_id("BD")
+                self.emit("line broke down", case, line.id, work_order=work.id, major=major)
+                yield self.until(down[-1][1])
+                lost = sum((b - a).total_seconds() for a, b in down) / 3600
+                self.emit("line repaired", case, "maintenance", line=line.id, hours=round(lost, 2))
+                self.time_to_failure[line.id] = self._next_failure(line.id)
+
+        rate = rules.bad_lot_scrap_rate if chance.random() < rules.bad_lot_probability else rules.scrap_rate
+        scrap = round(work.qty * rate * chance.uniform(0.5, 1.5))
+        good = work.qty - scrap
+        self.in_production[work.product] -= work.qty
+        self.finished[work.product] += good
+        self.emit("production finished", work.id, line.id, product=work.product, qty=work.qty, scrap=scrap,
+                  segments=segments)  # fmt: skip
 
     # Procurement
 
@@ -247,22 +319,41 @@ class World:
         case = self.next_id("PO")
         self.on_order.update(quantities)
         self.emit("purchase order sent", case, "procurement", supplier=supplier_id, quantities=quantities)
-        arrival = working_day_from(self.now.date() + timedelta(days=supplier.lead_time_days))
+        promised = self.now.date() + timedelta(days=supplier.lead_time_days)
+        arrival = working_day_from(self._arrival(supplier, promised))
+        value = sum(qty * self.parts[part].price for part, qty in quantities.items())
+        payable = value * (1 + DOMESTIC_VAT if supplier.country == "PL" else 1)
 
         def receive():
             for part, qty in quantities.items():
                 self.on_order[part] -= qty
                 self.part_stock[part] += qty
-            self.emit("goods received", case, "logistics", supplier=supplier_id)
+            late = max(0, (self.now.date() - working_day_from(promised)).days)
+            self.emit("goods received", case, "logistics", supplier=supplier_id, days_late=late)
             # The invoice travels with the goods: ERPNext wants one exchange rate for receipt and invoice.
-            self.later(self.now + timedelta(minutes=self.rng.randrange(60, 240)), invoice)
+            self.later(self.now + timedelta(minutes=self.chance["timing"].randrange(60, 240)), invoice)
 
         def invoice():
             self.emit("supplier invoice booked", case, "finance", supplier=supplier_id)
             paid = working_day_from(self.now.date() + timedelta(days=supplier.payment_days))
-            self.later(self.moment(paid, 11), lambda: self.emit("supplier paid", case, "finance", supplier=supplier_id))
+            self.later(
+                self.moment(paid, 11),
+                lambda: self.emit("supplier paid", case, "finance", supplier=supplier_id, amount=payable),
+            )
 
         self.later(self.moment(arrival, 7, 180), receive)
+
+    def _arrival(self, supplier, promised: date) -> date:
+        """When the goods really come: late as often as the supplier is, and not during an outage."""
+        rules, chance = self.scenario.supply, self.chance["supply"]
+        arrival = promised
+        if rules.late_deliveries and chance.random() > supplier.on_time:
+            delay = supplier.lead_time_days * chance.uniform(*rules.delay_share)
+            arrival += timedelta(days=max(2, round(delay)))
+        for outage in rules.outages:
+            if outage.supplier == supplier.id and outage.start <= arrival <= outage.end:
+                arrival = outage.end + timedelta(days=1)
+        return arrival
 
     # Shipping and money
 
@@ -276,16 +367,43 @@ class World:
                 continue
             self.finished[order.product] -= order.qty
             order.shipped = self.now
+            late = max(0, (self.now.date() - order.due).days)
+            value = order.qty * self.products[order.product].price
+            cost = order.qty * economics.material_cost(self.enterprise, self.products[order.product])
             self.emit("goods shipped", order.id, "logistics", customer=order.customer, product=order.product,
-                      qty=order.qty, on_time=self.now.date() <= order.due)  # fmt: skip
-            self.later(self.now + timedelta(minutes=self.rng.randrange(20, 120)), lambda o=order: self.invoice(o))
+                      qty=order.qty, due=order.due, days_late=late, value=value, material_cost=cost)  # fmt: skip
+            self._penalise(order, late)
+            delay = timedelta(minutes=self.chance["timing"].randrange(20, 120))
+            self.later(self.now + delay, lambda o=order: self.invoice(o))
+
+    def _penalise(self, order: SalesOrder, days_late: int) -> None:
+        rules = self.scenario.penalties
+        if days_late and self.customers[order.customer].segment == "oem" and rules.oem_per_day:
+            value = order.qty * self.products[order.product].price
+            self.penalties_due += value * min(rules.oem_cap, rules.oem_per_day * days_late)
 
     def invoice(self, order: SalesOrder) -> None:
         customer = self.customers[order.customer]
-        self.emit("sales invoice issued", order.id, "finance", customer=customer.id)
-        due = working_day_from(self.now.date() + timedelta(days=customer.payment_days))
-        moment = max(self.moment(due, 13), self.now + timedelta(minutes=5))
-        self.later(moment, lambda: self.emit("customer paid", order.id, "finance", customer=customer.id))
+        value = order.qty * self.products[order.product].price
+        payable = value * (1 + DOMESTIC_VAT if customer.country == "PL" else 1)
+        self.emit("sales invoice issued", order.id, "finance", customer=customer.id, amount=payable)
+        due = self.now.date() + timedelta(days=customer.payment_days)
+        rules, chance = self.scenario.payments, self.chance["payments"]
+        # Consumers in the web shop pay when they buy.
+        if customer.payment_days and chance.random() < rules.late_probability:
+            due += timedelta(days=chance.randint(*rules.late_days))
+        moment = max(self.moment(working_day_from(due), 13), self.now + timedelta(minutes=5))
+        self.later(
+            moment, lambda: self.emit("customer paid", order.id, "finance", customer=customer.id, amount=payable)
+        )
+
+    def stock_value(self) -> float:
+        """Parts and finished goods at material cost, EUR."""
+        parts = sum(qty * self.parts[p].price for p, qty in self.part_stock.items())
+        finished = sum(
+            qty * economics.material_cost(self.enterprise, self.products[p]) for p, qty in self.finished.items()
+        )
+        return parts + finished
 
     def month_end(self):
         # Monthly amounts in EUR. Depreciation is part of "other" and is treated as paid like the rest.
@@ -300,10 +418,12 @@ class World:
                 last -= timedelta(days=1)
             yield self.until(self.moment(last, 16))
             case = f"MONTH-{month:02d}"
-            self.emit("monthly costs booked", case, "finance", costs=costs)
+            booked = costs | {"penalties": round(self.penalties_due, 2)}
+            self.penalties_due = 0.0
+            self.emit("monthly costs booked", case, "finance", costs=booked, stock_eur=self.stock_value())
             paid = working_day_from(following + timedelta(days=9))
             self.later(
                 self.moment(paid, 10),
-                lambda c=case: self.emit("monthly costs paid", c, "finance", costs=costs),
+                lambda c=case, b=booked: self.emit("monthly costs paid", c, "finance", costs=b),
             )
             year, month = following.year, following.month

@@ -11,7 +11,8 @@ from opslab.erp.book import Booker
 from opslab.erp.client import Client, ErpError
 from opslab.erp.load import Loader
 from opslab.profile import DEFAULT_PATH, load
-from opslab.sim.run import report, simulate
+from opslab.sim.run import compare, report, simulate
+from opslab.sim.scenario import load_scenario
 
 
 def summary(path: Path) -> str:
@@ -35,24 +36,36 @@ def summary(path: Path) -> str:
     return "\n".join(out)
 
 
-def run_simulation(args) -> None:
-    enterprise = load()
+def last_day(until: date | None) -> date:
+    """Ending today keeps ERPNext, which judges "overdue" by the real date, in step with the simulation."""
     last_rate = rates.last_covered(rates.load())
-    if not date(2026, 1, 1) <= args.until <= min(last_rate, date(2026, 12, 31)):
+    latest = min(last_rate, date(2026, 12, 31))
+    if until is None:
+        until = min(date.today(), latest)
+        if until < date.today():
+            print(f"note: exchange rates end on {last_rate}; simulating until {until} (see fetch-rates)")
+    if not date(2026, 1, 1) <= until <= latest:
         sys.exit(f"error: --until must lie in 2026 and not after {last_rate}, the last day with an exchange rate")
+    return until
+
+
+def run_simulation(args) -> None:
+    enterprise, until = load(), last_day(args.until)
+    scenario = load_scenario(args.scenario)
     books = None
     if not args.no_erp:
         books = Books(Client(), enterprise)
         if books.has_postings():
             raise RuntimeError("ERPNext already has postings: run infra/erpnext/reset.sh and load-erp first")
-    world, path = simulate(enterprise, args.until, args.seed, book=Booker(books) if books else None)
-    print("\n" + report(world, args.until))
+    print(f"scenario {scenario.name}, seed {args.seed}, 2026-01-01 to {until}")
+    run = simulate(enterprise, until, args.seed, scenario, book=Booker(books) if books else None)
+    print("\n" + report(run, until))
     if books:
         names = {a.number: a.name for a in enterprise.accounts}
         print("\nERPNext balances, PLN (debit positive)")
         for number, balance in books.balances().items():
             print(f"  {number}  {names[number]:45}{balance:16,.2f}")
-    print(f"\nEvent log: {path}")
+    print(f"\nEvent log: {run.log}")
 
 
 def main() -> None:
@@ -62,9 +75,15 @@ def main() -> None:
     command.add_argument("--path", type=Path, default=DEFAULT_PATH)
     commands.add_parser("load-erp", help="load the enterprise definition into the running ERPNext")
     command = commands.add_parser("simulate", help="run the company from 1 January 2026 and book it in ERPNext")
-    command.add_argument("--until", type=date.fromisoformat, default=date(2026, 3, 31))
+    command.add_argument("--until", type=date.fromisoformat, help="last simulated day (default: today)")
+    command.add_argument("--scenario", default="baseline", help="a file in scenarios/")
     command.add_argument("--seed", type=int, default=1, help="the same seed gives the same run")
     command.add_argument("--no-erp", action="store_true", help="only simulate, without ERPNext (seconds)")
+    command = commands.add_parser("compare", help="run scenarios side by side, without ERPNext")
+    command.add_argument("scenarios", nargs="+")
+    command.add_argument("--seeds", type=int, default=5, help="runs to average per scenario")
+    command.add_argument("--since", type=date.fromisoformat, default=date(2026, 3, 1), help="skip the start-up weeks")
+    command.add_argument("--until", type=date.fromisoformat, help="last simulated day (default: today)")
     command = commands.add_parser("fetch-rates", help="update the stored NBP exchange rates")
     command.add_argument("--start", type=date.fromisoformat, default=date(2025, 12, 1))
     command.add_argument("--end", type=date.fromisoformat, default=date.today())
@@ -74,11 +93,19 @@ def main() -> None:
         print(summary(args.path))
     elif args.command == "fetch-rates":
         print(f"{rates.fetch(args.start, args.end)} rates written to {rates.PATH}")
+    elif args.command == "compare":
+        try:
+            scenarios = [load_scenario(name) for name in args.scenarios]
+        except ValueError as error:
+            sys.exit(f"error: {error}")
+        until = last_day(args.until)
+        print(f"average of {args.seeds} runs, {args.since} to {until}")
+        print(compare(load(), scenarios, range(1, args.seeds + 1), until, args.since))
     else:
         try:
             if args.command == "load-erp":
                 Loader(Client(), load()).run()
             else:
                 run_simulation(args)
-        except (ErpError, RuntimeError, httpx.TransportError) as error:
+        except (ErpError, RuntimeError, ValueError, httpx.TransportError) as error:
             sys.exit(f"error: {error}")

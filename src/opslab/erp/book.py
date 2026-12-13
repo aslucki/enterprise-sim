@@ -46,14 +46,17 @@ class Booker:
             case "production started":
                 name = books.start(self.work[case], data["qty"], at)
             case "production finished":
-                name = books.finish(self.work[case], data["qty"], data["segments"], at)
+                name = books.finish(self.work[case], data["qty"], data["scrap"], data["segments"], at)
 
             case "monthly costs booked":
-                name = self.costs[case] = books.book_costs(
-                    data["costs"]["departments"], data["costs"]["other"], at.date()
-                )
+                costs = data["costs"]
+                name = books.book_costs(costs["departments"], costs["other"], costs["penalties"], at.date())
+                self.costs[case] = name
             case "monthly costs paid":
                 return books.pay_costs(self.costs[case], at.date())
+            # Shop-floor happenings an ERP has no document for; they live in the event log.
+            case "line broke down" | "line repaired" | "line waited for parts":
+                return []
             case _:
                 raise ValueError(f"no booking for {event.activity!r}")
         return [name]

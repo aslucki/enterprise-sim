@@ -2,11 +2,12 @@
 
 import csv
 import io
+import time
 from datetime import date, timedelta
 
 from opslab import rates
 from opslab.chart import erpnext_tree
-from opslab.erp.client import Client
+from opslab.erp.client import Client, ErpError
 from opslab.profile import Enterprise, tax_category
 from opslab.sim.staff import opening_staff
 
@@ -144,7 +145,7 @@ class Loader:
 
     def exchange_rates(self) -> None:
         # Only the rates we load may be used: no online provider, and no falling back to an older date.
-        self.erp.ensure("Currency Exchange Settings", "Currency Exchange Settings", {"disabled": 1})
+        self._switch_off_rate_provider()
         self.erp.ensure("Accounts Settings", "Accounts Settings", {"allow_stale": 0, "stale_days": 1})
 
         published = rates.load()
@@ -167,6 +168,17 @@ class Loader:
                     },
                 )
             day += timedelta(days=1)
+
+    def _switch_off_rate_provider(self, attempts: int = 4) -> None:
+        """ERPNext calls the online provider while saving these settings, even to disable it, and that can time out."""
+        for attempt in range(1, attempts + 1):
+            try:
+                self.erp.ensure("Currency Exchange Settings", "Currency Exchange Settings", {"disabled": 1})
+                return
+            except ErpError:
+                if attempt == attempts:
+                    raise
+                time.sleep(5 * attempt)
 
     def taxes(self) -> None:
         def row(number: str, rate: float, **extra) -> dict:

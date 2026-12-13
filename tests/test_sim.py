@@ -241,3 +241,36 @@ def test_stations_are_serviced_and_postponing_it_brings_more_breakdowns():
     on_time, neglected = year(1.0), year(3.0)
     assert on_time["maintenance_hours"] > neglected["maintenance_hours"] > 0
     assert neglected["breakdown_hours"] > on_time["breakdown_hours"]
+
+
+def test_a_complaint_can_be_traced_to_what_went_into_the_goods(years):
+    events = years["baseline"].events
+    shipped = {e.case: e.data for e in events if e.activity == "goods shipped"}
+    consumed = {e.case: e.data["lots"] for e in events if e.activity == "production started"}
+    purchases = {e.case for e in events if e.activity == "goods received"}
+    complaints = [e for e in events if e.activity == "complaint received"]
+    assert complaints
+    for event in complaints:
+        lots = {lot for lot, _ in shipped[event.data["sales_order"]]["lots"]}
+        assert event.data["work_orders"] and set(event.data["work_orders"]) <= lots
+        for work_order in event.data["work_orders"]:
+            for taken in consumed[work_order].values():
+                assert all(lot == "OPENING" or lot in purchases for lot, _ in taken)
+
+
+def test_rejected_parts_are_not_paid_for(years):
+    events = years["baseline"].events
+    rejected = [e for e in events if e.activity == "goods received" and e.data["rejected"]]
+    assert rejected
+    returned = {e.data["purchase"] for e in events if e.activity == "rejected parts returned"}
+    assert rejected[0].case in returned
+
+
+def test_looser_inspection_lets_more_reach_the_customer():
+    def year(detection: float):
+        scenario = load_scenario("baseline")
+        policy = scenario.policy.model_copy(update={"final_detection": detection})
+        run = simulate(load(), YEAR_END, 1, scenario.model_copy(update={"policy": policy}), runs=None)
+        return measure(load(), run.events, YEAR_END, date(2026, 3, 1))
+
+    assert year(0.98)["complaints"] > year(0.999)["complaints"]

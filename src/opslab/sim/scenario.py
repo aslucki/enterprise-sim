@@ -36,9 +36,12 @@ class Production(Record):
     repair_hours: float = 3
     major_repair_probability: float = 0
     major_repair_hours: float = 20
-    scrap_rate: float = 0
-    bad_lot_probability: float = 0
-    bad_lot_scrap_rate: float = 0
+    scrap_rate: float = 0  # units the line itself gets wrong
+
+
+class Quality(Record):
+    defective_lot_probability: float = 0  # per part and delivery
+    defective_share: tuple[float, float] = (0.03, 0.2)  # of such a lot
 
 
 class Payments(Record):
@@ -49,6 +52,7 @@ class Payments(Record):
 class Penalties(Record):
     oem_per_day: float = 0
     oem_cap: float = 0
+    claim: dict[str, float] = {}  # EUR per customer complaint, by segment
 
 
 class Policy(Record):
@@ -56,6 +60,8 @@ class Policy(Record):
     part_safety_days: float = 10
     purchase_review_days: float = 5
     service_interval_factor: float = 1.0  # above 1 postpones preventive maintenance
+    incoming_detection: float = 0.8  # chance that incoming inspection notices a defective lot
+    final_detection: float = 0.997  # share of bad units stopped at end of line
 
 
 class Scenario(Record):
@@ -63,6 +69,7 @@ class Scenario(Record):
     demand: Demand = Demand()
     supply: Supply = Supply()
     production: Production = Production()
+    quality: Quality = Quality()
     payments: Payments = Payments()
     penalties: Penalties = Penalties()
     policy: Policy = Policy()

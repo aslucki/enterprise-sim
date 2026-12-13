@@ -1,7 +1,8 @@
 """The company and its surroundings in simulated time. Every change is reported as a dated event."""
 
+import math
 import random
-from collections import Counter
+from collections import Counter, deque
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
@@ -17,6 +18,8 @@ from opslab.sim.taxes import CIT_RATE, payroll
 START = date(2026, 1, 1)
 OPENING_CASH = 3_000_000  # EUR
 DOMESTIC_VAT = 0.23
+NCR_SCRAP_SHARE = 0.03  # a work order with more scrap than this gets a nonconformity report
+OPENING_LOT = "OPENING"
 
 
 @dataclass
@@ -51,9 +54,10 @@ class World:
         self.enterprise = enterprise
         self.scenario = scenario or Scenario()
         # Separate streams, so that changing one thing in an experiment does not reshuffle all the other chances.
-        self.chance = {name: random.Random(f"{seed}-{name}") for name in ["timing", "demand", "supply", "payments"]} | {
-            line.id: random.Random(f"{seed}-{line.id}") for line in enterprise.lines
-        }
+        self.chance = {
+            name: random.Random(f"{seed}-{name}")
+            for name in ["timing", "demand", "supply", "payments", "quality", "complaints"]
+        } | {line.id: random.Random(f"{seed}-{line.id}") for line in enterprise.lines}
         self.emit_event = emit
         self.env = simpy.Environment()
         self.products = {p.id: p for p in enterprise.products}
@@ -97,6 +101,12 @@ class World:
         self.part_stock = {p: float(round(self.part_target[p])) for p in self.parts}
         self.finished = {p: self._safety(p) for p in self.products}
         self.on_order = Counter()
+        # First in, first out: [lot, quantity, share of it that is defective]. The lot of a part is the purchase
+        # it came with, the lot of a product the work order that made it.
+        self.part_lots = {p: deque([[OPENING_LOT, q, 0.0]]) for p, q in self.part_stock.items()}
+        self.finished_lots = {p: deque([[OPENING_LOT, q, 0.0]] if q else []) for p, q in self.finished.items()}
+        self.suspects: dict[str, list[tuple[str, str]]] = {}  # work order: (part, lot) that carried defects
+        self.claims_due = 0.0
         self.sales_orders: list[SalesOrder] = []
         self.queue: list[WorkOrder] = []
         self.in_production: dict[str, int] = Counter()
@@ -290,7 +300,7 @@ class World:
             repair = p.repair_hours + p.major_repair_probability * p.major_repair_hours
             servicing = sum(s.service_hours / s.service_every for s in line.stations)
             available = 1 / (1 + repair / p.hours_between_breakdowns + servicing)
-        good = 1 - p.scrap_rate - p.bad_lot_probability * p.bad_lot_scrap_rate
+        good = 1 - p.scrap_rate
         return min(1.0, line.oee / (available * good))
 
     def make(self, line: Line, work: WorkOrder):
@@ -298,10 +308,10 @@ class World:
         hours = self.enterprise.company.hours_per_shift
         self.queue.remove(work)
         product = self.products[work.product]
-        for part, per_unit in product.bom.items():
-            self.part_stock[part] -= per_unit * work.qty
+        used = {part: self.consume(part, per_unit * work.qty) for part, per_unit in product.bom.items()}
         self.in_production[work.product] += work.qty
-        self.emit("production started", work.id, line.id, product=work.product, qty=work.qty)
+        lots = {part: [[lot, round(qty, 3)] for lot, qty, _ in taken] for part, taken in used.items()}
+        self.emit("production started", work.id, line.id, product=work.product, qty=work.qty, lots=lots)
 
         remaining = work.qty * product.cycle_time / self._speed(line) / 60
         segments = []
@@ -333,14 +343,75 @@ class World:
                 self.emit("line repaired", case, "maintenance", line=line.id, station=station.id, since=since,
                           hours=round(lost, 2))  # fmt: skip
 
-        rate = rules.bad_lot_scrap_rate if chance.random() < rules.bad_lot_probability else rules.scrap_rate
-        scrap = round(work.qty * rate * chance.uniform(0.5, 1.5))
+        # Bad units come from the line itself and from defective parts that got through incoming inspection.
+        from_parts = sum(
+            sum(q * share for _, q, share in taken) / (product.bom[p] * work.qty) for p, taken in used.items()
+        )
+        bad = work.qty * min(0.5, rules.scrap_rate * chance.uniform(0.5, 1.5) + from_parts)
+        scrap = round(bad * self.scenario.policy.final_detection)
         good = work.qty - scrap
         self.in_production[work.product] -= work.qty
         self.finished[work.product] += good
+        self.finished_lots[work.product].append([work.id, good, max(0.0, bad - scrap) / good])
+        self.suspects[work.id] = [(p, lot) for p, taken in used.items() for lot, _, share in taken if share]
         self.profit[self.now.year, self.now.month] -= scrap * economics.material_cost(self.enterprise, product)
         self.emit("production finished", work.id, line.id, product=work.product, qty=work.qty, scrap=scrap,
                   segments=segments)  # fmt: skip
+        if scrap > NCR_SCRAP_SHARE * work.qty:
+            self.nonconformity("final inspection", work.id, work.product, scrap, self.suspects[work.id])
+
+    # Quality
+
+    def consume(self, part: str, qty: float) -> list[tuple[str, float, float]]:
+        self.part_stock[part] -= qty
+        return _take(self.part_lots[part], qty)
+
+    def nonconformity(self, source: str, reference: str, item: str, qty: int, lots: list, supplier: str = "") -> None:
+        """Block, decide, record the cause. Parts rejected at the door also go back to the supplier."""
+        chance = self.chance["timing"]
+        opened = self.now + timedelta(minutes=chance.randrange(15, 90))
+        case = self.next_id("NC")
+        cause = f"defective parts from {lots[0][1]}" if lots else "line process"
+        closed = self.moment(working_day_from(opened.date() + timedelta(days=chance.randint(4, 20))), 14)
+        returned = self.moment(working_day_from(opened.date() + timedelta(days=chance.randint(3, 4))), 12)
+
+        def open_report():
+            self.emit("nonconformity opened", case, "quality", source=source, reference=reference, item=item, qty=qty)
+            if supplier:
+                cause_here = f"defective lot from {supplier}"
+                self.later(returned, lambda: self.emit("rejected parts returned", case, "logistics", item=item,
+                                                       qty=qty, purchase=reference))  # fmt: skip
+            else:
+                cause_here = cause
+            self.later(closed, lambda: self.emit("nonconformity closed", case, "quality", cause=cause_here))
+
+        self.later(opened, open_report)
+
+    def complain(self, order: SalesOrder, taken: list[tuple[str, float, float]]) -> None:
+        """A shipment with bad units in it may come back as a complaint some days later."""
+        bad = sum(qty * share for _, qty, share in taken)
+        chance = self.chance["complaints"]
+        if not bad or chance.random() > 1 - math.exp(-bad):
+            return
+        case = self.next_id("CC")
+        work_orders = [lot for lot, _, share in taken if share]
+        suspects = [s for wo in work_orders for s in self.suspects.get(wo, [])]
+        received = working_day_from(self.now.date() + timedelta(days=chance.randint(3, 25)))
+        closed = working_day_from(received + timedelta(days=chance.randint(7, 30)))
+        cost = self.scenario.penalties.claim.get(self.customers[order.customer].segment, 0.0)
+        cost += max(1, round(bad)) * self.products[order.product].price
+
+        def close():
+            self.claims_due += cost
+            cause = f"defective parts from {suspects[0][1]}" if suspects else "line process"
+            self.emit("complaint closed", case, "quality", cause=cause, cost=round(cost, 2))
+
+        def receive():
+            self.emit("complaint received", case, "sales", customer=order.customer, sales_order=order.id,
+                      product=order.product, defective=max(1, round(bad)), work_orders=work_orders)  # fmt: skip
+            self.later(self.moment(closed, 15), close)
+
+        self.later(self.moment(received, 11, 240), receive)
 
     # Procurement
 
@@ -370,11 +441,36 @@ class World:
         payable = value * (1 + DOMESTIC_VAT if supplier.country == "PL" else 1)
 
         def receive():
+            arrived = self.now
+            late = max(0, (arrived.date() - working_day_from(promised)).days)
+            # Unloaded and inspected before it counts as stock.
+            self.later(
+                arrived + timedelta(minutes=self.chance["timing"].randrange(60, 240)),
+                lambda: inspect(arrived, late),
+            )
+
+        def inspect(arrived: datetime, late: int):
+            nonlocal value, payable
+            rules, chance = self.scenario.quality, self.chance["quality"]
+            rejected = {}
             for part, qty in quantities.items():
+                share = 0.0
+                if chance.random() < rules.defective_lot_probability:
+                    share = chance.uniform(*rules.defective_share)
+                    if chance.random() < self.scenario.policy.incoming_detection:
+                        # The lot is sorted: the defective units are refused and not paid for.
+                        rejected[part], share = max(1, round(qty * share)), 0.0
+                accepted = qty - rejected.get(part, 0)
                 self.on_order[part] -= qty
-                self.part_stock[part] += qty
-            late = max(0, (self.now.date() - working_day_from(promised)).days)
-            self.emit("goods received", case, "logistics", supplier=supplier_id, days_late=late)
+                self.part_stock[part] += accepted
+                self.part_lots[part].append([case, accepted, share])
+            refused = sum(qty * self.parts[part].price for part, qty in rejected.items())
+            payable *= (value - refused) / value
+            value -= refused
+            self.emit("goods received", case, "logistics", supplier=supplier_id, days_late=late, arrived=arrived,
+                      rejected=rejected)  # fmt: skip
+            for part, qty in rejected.items():
+                self.nonconformity("incoming inspection", case, part, qty, [], supplier=supplier.name)
             # The invoice travels with the goods: ERPNext wants one exchange rate for receipt and invoice.
             self.later(self.now + timedelta(minutes=self.chance["timing"].randrange(60, 240)), invoice)
 
@@ -412,14 +508,17 @@ class World:
             if order.due > self.now.date() or self.finished[order.product] < order.qty:
                 continue
             self.finished[order.product] -= order.qty
+            taken = _take(self.finished_lots[order.product], order.qty)
             order.shipped = self.now
             late = max(0, (self.now.date() - order.due).days)
             value = order.qty * self.products[order.product].price
             cost = order.qty * economics.material_cost(self.enterprise, self.products[order.product])
             self.emit("goods shipped", order.id, "logistics", customer=order.customer, product=order.product,
-                      qty=order.qty, due=order.due, days_late=late, value=value, material_cost=cost)  # fmt: skip
+                      qty=order.qty, due=order.due, days_late=late, value=value, material_cost=cost,
+                      lots=[[lot, qty] for lot, qty, _ in taken])  # fmt: skip
             self.profit[self.now.year, self.now.month] += value - cost
             self._penalise(order, late)
+            self.complain(order, taken)
             delay = timedelta(minutes=self.chance["timing"].randrange(20, 120))
             self.later(self.now + delay, lambda o=order: self.invoice(o))
 
@@ -505,16 +604,31 @@ class World:
                 for d in self.enterprise.departments
             }
             # Depreciation is part of "other" and is treated as paid like the rest.
-            costs = {"departments": departments, "other": other, "penalties": round(self.penalties_due, 2)}
-            self.penalties_due = 0.0
+            costs = {"departments": departments, "other": other, "penalties": round(self.penalties_due, 2),
+                     "claims": round(self.claims_due, 2)}  # fmt: skip
+            self.penalties_due = self.claims_due = 0.0
             employed = sum(d["gross"] + d["employer"] for d in departments.values())
-            self.profit[year, month] -= employed + other + costs["penalties"]
+            self.profit[year, month] -= employed + other + costs["penalties"] + costs["claims"]
             self.emit("monthly costs booked", case, "finance", costs=costs, stock_eur=self.stock_value())
             owed = {key: sum(d[key] for d in departments.values()) for key in ("net", "zus", "pit")}
             for activity, day, amount in [
-                ("salaries and overheads paid", 10, owed["net"] + other + costs["penalties"]),
+                ("salaries and overheads paid", 10, owed["net"] + other + costs["penalties"] + costs["claims"]),
                 ("social insurance paid", 15, owed["zus"]),
                 ("payroll tax paid", 20, owed["pit"]),
             ]:
                 moment = self.moment(working_day_from(following.replace(day=day)), 10)
                 self.later(moment, lambda a=activity, c=case, v=amount: self.emit(a, c, "finance", amount=v))
+
+
+def _take(lots: deque, qty: float) -> list[tuple[str, float, float]]:
+    """Take a quantity from the oldest lots: what was taken as (lot, quantity, defective share)."""
+    taken = []
+    while qty > 1e-6 and lots:
+        lot = lots[0]
+        amount = min(qty, lot[1])
+        taken.append((lot[0], amount, lot[2]))
+        lot[1] -= amount
+        qty -= amount
+        if lot[1] <= 1e-6:
+            lots.popleft()
+    return taken

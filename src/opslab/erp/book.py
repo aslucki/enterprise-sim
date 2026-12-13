@@ -72,7 +72,8 @@ class Booker:
 
             case "monthly costs booked":
                 costs = data["costs"]
-                name = books.book_costs(costs["departments"], costs["other"], costs["penalties"], at.date())
+                charges = costs["penalties"] + costs["claims"]
+                name = books.book_costs(costs["departments"], costs["other"], charges, at.date())
             case "salaries and overheads paid":
                 return books.pay_accrued(self.costs[case], ("231", "240"), at.date(), "Salaries and overheads")
             case "social insurance paid":

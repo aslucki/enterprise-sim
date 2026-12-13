@@ -17,8 +17,10 @@ production:
   major_repair_probability: 0.06
   major_repair_hours: 20
   scrap_rate: 0.01
-  bad_lot_probability: 0.02
-  bad_lot_scrap_rate: 0.08
+
+quality:
+  defective_lot_probability: 0.02
+  defective_share: [0.03, 0.2]
 
 payments:
   late_probability: 0.1       # share of customer invoices paid late
@@ -27,3 +29,4 @@ payments:
 penalties:
   oem_per_day: 0.02           # of the order value for each day late
   oem_cap: 0.3
+  claim: {oem: 1500, b2b: 400, own: 100}

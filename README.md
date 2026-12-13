@@ -61,6 +61,10 @@ Exchange rates come from the National Bank of Poland and are stored in [referenc
 
 Line L2 also runs as a physical simulation with its own PLC program and OPC UA: see [docs/factory.md](docs/factory.md).
 
+## Manufacturing execution
+
+ERPNext's open work orders for L2 go to OpenMES, a separate MES: see [docs/mes.md](docs/mes.md).
+
 ## Layout
 
 | Path | Content |

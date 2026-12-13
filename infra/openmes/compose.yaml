@@ -1,0 +1,84 @@
+# Local OpenMES, reduced from its docker-compose.yml (AGPL-3.0): the published image pinned to the version we build
+# against, reachable from this machine only, usage reports off. Passwords from .env (see setup.sh). Not for production.
+name: opslab-openmes
+
+x-openmes: &openmes
+  # 0.30.2
+  image: ghcr.io/mes-open/openmes@sha256:0d8c9dab649138e4b44b6da85079a09e419f1da3d2532dd6c087918b6e62df4d
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+
+x-env: &env
+  APP_ENV: production
+  APP_DEBUG: "false"
+  APP_TIMEZONE: Europe/Warsaw
+  APP_KEY: ${APP_KEY:?run setup.sh}
+  APP_URL: http://localhost:${MES_PORT:-8081}
+  SANCTUM_STATEFUL_DOMAINS: localhost:${MES_PORT:-8081},127.0.0.1:${MES_PORT:-8081}
+  DB_CONNECTION: pgsql
+  DB_HOST: db
+  DB_PORT: 5432
+  DB_DATABASE: openmes
+  DB_USERNAME: openmes
+  DB_PASSWORD: ${DB_PASSWORD:?run setup.sh}
+  QUEUE_CONNECTION: database
+  SESSION_DRIVER: database
+  LOG_LEVEL: info
+  BROADCAST_CONNECTION: reverb
+  REVERB_APP_ID: openmes
+  REVERB_APP_KEY: openmeskey
+  REVERB_APP_SECRET: ${REVERB_APP_SECRET:?run setup.sh}
+  REVERB_HOST: reverb
+  REVERB_PORT: 8080
+  REVERB_SCHEME: http
+  OPENMES_TELEMETRY: "false"
+  ADMIN_USERNAME: admin
+  ADMIN_EMAIL: admin@example.com
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:?run setup.sh}
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: openmes
+      POSTGRES_USER: openmes
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run setup.sh}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U openmes -d openmes]
+      interval: 5s
+      retries: 20
+
+  backend:
+    <<: *openmes
+    environment: *env
+    volumes:
+      - storage:/var/www/html/storage
+      - cache:/var/www/html/bootstrap/cache
+
+  reverb:
+    <<: *openmes
+    command: php artisan reverb:start --host=0.0.0.0 --port=8080
+    environment:
+      <<: *env
+      REVERB_SERVER_HOST: 0.0.0.0
+      REVERB_SERVER_PORT: 8080
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MES_PORT:-8081}:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - backend
+
+volumes:
+  db:
+  storage:
+  cache:

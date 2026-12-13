@@ -13,6 +13,8 @@ from opslab.erp.actions import Books
 from opslab.erp.book import Booker
 from opslab.erp.client import Client, ErpError
 from opslab.erp.load import Loader
+from opslab.mes import sync
+from opslab.mes.client import Mes, MesError
 from opslab.profile import DEFAULT_PATH, load
 from opslab.sim.run import RUNS, compare, read_log, report, simulate
 from opslab.sim.scenario import load_scenario
@@ -95,6 +97,23 @@ def advance() -> None:
         print(f"  {count:5}  {activity}")
 
 
+def mes_sync(line_id: str) -> None:
+    enterprise, mes = load(), Mes()
+    line = next((line for line in enterprise.lines if line.id == line_id), None)
+    if line is None:
+        raise ValueError(f"no line {line_id!r} in production.yaml")
+    sync.load_line(mes, enterprise, line)
+    orders, result = sync.send_orders(Client(), mes, enterprise, line)
+    print(f"{line.id}: {len(line.stations)} stations and its products are in OpenMES")
+    for order in orders:
+        print(f"  {order['order_no']}  {order['product_type_code']:6}{order['planned_qty']:8.0f} units")
+    if not orders:
+        print("no open work orders")
+        return
+    counts = result["data"]
+    print(f"{counts['imported']} orders new in OpenMES, {counts['skipped']} already there")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="opslab")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -112,6 +131,8 @@ def main() -> None:
     command.add_argument("--seeds", type=int, default=5, help="runs to average per scenario")
     command.add_argument("--since", type=date.fromisoformat, default=date(2026, 3, 1), help="skip the start-up weeks")
     command.add_argument("--until", type=date.fromisoformat, help="last simulated day (default: today)")
+    command = commands.add_parser("mes-sync", help="hand a line, its products and open work orders to OpenMES")
+    command.add_argument("line", nargs="?", default="L2")
     command = commands.add_parser("build-line", help="write the 3D scene of a line for Open Industry Project")
     command.add_argument("line", help="a line id from production.yaml, e.g. L2")
     command = commands.add_parser("line", help="open a line in 3D and show its signals, until the window is closed")
@@ -131,6 +152,11 @@ def main() -> None:
 
     if args.command == "summary":
         print(summary(args.path))
+    elif args.command == "mes-sync":
+        try:
+            mes_sync(args.line)
+        except (ErpError, MesError, ValueError, httpx.TransportError) as error:
+            sys.exit(f"error: {error}")
     elif args.command == "build-line":
         try:
             print(f"written to {factory.build(load(), args.line)}")

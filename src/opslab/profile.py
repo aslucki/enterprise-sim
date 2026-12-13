@@ -101,6 +101,7 @@ class Part(Record):
 class Customer(Record):
     id: str
     name: str
+    country: str
     segment: Segment
     ordering: Literal["schedule", "order", "stock"]
     lead_time_days: int

@@ -1,7 +1,13 @@
 import argparse
+import sys
+from datetime import date
 from pathlib import Path
 
-from opslab import economics
+import httpx
+
+from opslab import economics, rates
+from opslab.erp.client import Client, ErpError
+from opslab.erp.load import Loader
 from opslab.profile import DEFAULT_PATH, load
 
 
@@ -31,5 +37,18 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     command = commands.add_parser("summary", help="check the enterprise definition and print what it implies")
     command.add_argument("--path", type=Path, default=DEFAULT_PATH)
+    commands.add_parser("load-erp", help="load the enterprise definition into the running ERPNext")
+    command = commands.add_parser("fetch-rates", help="update the stored NBP exchange rates")
+    command.add_argument("--start", type=date.fromisoformat, default=date(2025, 12, 1))
+    command.add_argument("--end", type=date.fromisoformat, default=date.today())
     args = parser.parse_args()
-    print(summary(args.path))
+
+    if args.command == "summary":
+        print(summary(args.path))
+    elif args.command == "fetch-rates":
+        print(f"{rates.fetch(args.start, args.end)} rates written to {rates.PATH}")
+    else:
+        try:
+            Loader(Client(), load()).run()
+        except (ErpError, httpx.TransportError) as error:
+            sys.exit(f"error: {error}")

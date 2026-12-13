@@ -2,6 +2,7 @@
 customers:
   - id: C01
     name: Hayashi Motor Europe
+    country: CZ
     segment: oem
     ordering: schedule
     lead_time_days: 5
@@ -9,6 +10,7 @@ customers:
     demand: {HFA: 1_600_000, SAM: 500_000, TLA: 400_000}
   - id: C02
     name: Brenner Fluid Control
+    country: DE
     segment: b2b
     ordering: order
     lead_time_days: 28
@@ -16,6 +18,7 @@ customers:
     demand: {SOL: 120_000}
   - id: C03
     name: Ostra Agri Machinery
+    country: PL
     segment: b2b
     ordering: order
     lead_time_days: 35
@@ -23,6 +26,7 @@ customers:
     demand: {SOL: 60_000, LAC: 8_000}
   - id: C04
     name: Nordheim Furniture Systems
+    country: SE
     segment: b2b
     ordering: order
     lead_time_days: 21
@@ -30,6 +34,7 @@ customers:
     demand: {LAC: 26_000}
   - id: C05
     name: Calder Care Beds
+    country: NL
     segment: b2b
     ordering: order
     lead_time_days: 28
@@ -37,6 +42,7 @@ customers:
     demand: {LAC: 14_000}
   - id: C06
     name: Vestra Appliances
+    country: PL
     segment: b2b
     ordering: order
     lead_time_days: 21
@@ -44,6 +50,7 @@ customers:
     demand: {GMU: 134_000}
   - id: C07
     name: Automation Depot (distributor)
+    country: PL
     segment: own
     ordering: stock
     lead_time_days: 3
@@ -51,6 +58,7 @@ customers:
     demand: {HD-LA: 22_000, HD-GM: 40_000}
   - id: C08
     name: Makers Supply (distributor)
+    country: DE
     segment: own
     ordering: stock
     lead_time_days: 3
@@ -58,6 +66,7 @@ customers:
     demand: {HD-LA: 13_000, HD-GM: 24_000}
   - id: C09
     name: Herschel web shop
+    country: PL
     segment: own
     ordering: stock
     lead_time_days: 2

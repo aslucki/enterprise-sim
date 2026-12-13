@@ -4,8 +4,8 @@ Herschel Drive Systems as a simulated mid-sized manufacturer of electromechanica
 production and the business environment interact, and what AI changes when added to it. The customers,
 suppliers, products and figures are invented and describe no real business.
 
-**Status:** the company and its processes are defined, and an empty ERPNext runs locally. No company data is
-loaded into it and nothing is simulated yet.
+**Status:** the company and its processes are defined and its master data loads into a local ERPNext. No orders
+flow through it and nothing is simulated yet.
 
 ## Try it
 
@@ -30,6 +30,20 @@ Open http://localhost:8080 and log in as `Administrator` with `ADMIN_PASSWORD`. 
 machine only and does not start again by itself after a reboot. `docker compose down` stops it and keeps the
 data; adding `-v` deletes the data.
 
+Then load the company (from the repository root):
+
+```bash
+uv run opslab load-erp
+```
+
+This creates the company, chart of accounts, VAT rules, exchange rates, suppliers, customers, items, bills of
+materials and production lines. It can be run again after changing [enterprise/](enterprise/): records are updated,
+not duplicated, and records removed from the files are left in place. To start over, `docker compose down -v`,
+`up -d` and load again.
+
+Exchange rates come from the National Bank of Poland and are stored in [reference/](reference/);
+`uv run opslab fetch-rates` updates them.
+
 ## Layout
 
 | Path | Content |
@@ -38,4 +52,5 @@ data; adding `-v` deletes the data.
 | [docs/company.md](docs/company.md) | The company and the operating tensions built into it |
 | [docs/processes.md](docs/processes.md) | Core business processes, ownership and measures |
 | [infra/erpnext/](infra/erpnext/) | Local ERPNext |
+| [reference/](reference/) | External reference data |
 | [src/opslab/](src/opslab/) | Loading, validation and derived figures |

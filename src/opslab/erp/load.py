@@ -135,7 +135,7 @@ class Loader:
             r["date"]
             for r in self.erp.list("Currency Exchange", {"from_currency": self.currency}, fields=("name", "date"))
         }
-        day, last = date(FISCAL_YEAR, 1, 1), min(max(published) + timedelta(days=1), date(FISCAL_YEAR, 12, 31))
+        day, last = date(FISCAL_YEAR, 1, 1), min(rates.last_covered(published), date(FISCAL_YEAR, 12, 31))
         while day <= last:
             if day.isoformat() not in loaded:
                 self.erp.insert(

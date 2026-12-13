@@ -24,3 +24,10 @@ def test_day_outside_the_stored_rates_is_refused(day):
 
 def test_stored_rates_cover_the_start_of_the_fiscal_year():
     assert 3 < rate_for(date(2026, 1, 1), load()) < 6
+
+
+def test_after_a_friday_publication_the_weekend_and_monday_are_covered():
+    published = {date(2026, 3, 6): 4.20}
+    assert rate_for(date(2026, 3, 9), published) == 4.20
+    with pytest.raises(ValueError):
+        rate_for(date(2026, 3, 10), published)

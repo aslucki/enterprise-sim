@@ -4,8 +4,8 @@ Herschel Drive Systems as a simulated mid-sized manufacturer of electromechanica
 production and the business environment interact, and what AI changes when added to it. The customers,
 suppliers, products and figures are invented and describe no real business.
 
-**Status:** the company and its processes are defined and its master data loads into a local ERPNext. No orders
-flow through it and nothing is simulated yet.
+**Status:** the company and its processes are defined and its master data loads into a local ERPNext. A single order can be booked
+from purchasing to payment; nothing is simulated yet.
 
 ## Try it
 
@@ -40,6 +40,9 @@ This creates the company, chart of accounts, VAT rules, exchange rates, supplier
 materials and production lines. It can be run again after changing [enterprise/](enterprise/): records are updated,
 not duplicated, and records removed from the files are left in place. To start over, `docker compose down -v`,
 `up -d` and load again.
+
+`uv run opslab walkthrough` then books one automotive order, from buying the parts to receiving payment, and
+prints the resulting account balances. It needs an ERPNext without postings.
 
 Exchange rates come from the National Bank of Poland and are stored in [reference/](reference/);
 `uv run opslab fetch-rates` updates them.

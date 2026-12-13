@@ -32,10 +32,18 @@ def load(path: Path = PATH) -> dict[date, float]:
         return {date.fromisoformat(r["published"]): float(r["pln_per_eur"]) for r in csv.DictReader(file)}
 
 
+def last_covered(published: dict[date, float]) -> date:
+    """The last day whose rate is already settled: the first weekday after the latest publication."""
+    day = max(published) + timedelta(days=1)
+    while day.weekday() >= 5:
+        day += timedelta(days=1)
+    return day
+
+
 def rate_for(day: date, published: dict[date, float]) -> float:
     """The rate for a tax point on `day`: the last one published before it, never the same day's."""
     days = sorted(published)
     i = bisect_left(days, day)
-    if i == 0 or day > days[-1] + timedelta(days=1):
+    if i == 0 or day > last_covered(published):
         raise ValueError(f"no rate on file for {day}")
     return published[days[i - 1]]

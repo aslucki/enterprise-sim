@@ -12,6 +12,7 @@ from opslab import economics, measure, rates
 from opslab.profile import Enterprise, Line, Station
 from opslab.sim import policy
 from opslab.sim.calendar import is_working_day, months, schedule, working_day_from
+from opslab.sim.handover import Handover
 from opslab.sim.scenario import Scenario
 from opslab.sim.taxes import CIT_RATE, payroll
 
@@ -50,8 +51,11 @@ class WorkOrder:
 
 
 class World:
-    def __init__(self, enterprise: Enterprise, seed: int, emit, scenario: Scenario | None = None):
+    def __init__(
+        self, enterprise: Enterprise, seed: int, emit, scenario: Scenario | None = None, handovers: list[Handover] = ()
+    ):
         self.enterprise = enterprise
+        self.handovers = sorted(handovers, key=lambda h: h.start)
         self.scenario = scenario or Scenario()
         # Separate streams, so that changing one thing in an experiment does not reshuffle all the other chances.
         self.chance = {
@@ -151,7 +155,8 @@ class World:
             yield self.until(self.moment(day, hour, 20))
             action()
 
-    def run(self, last_day: date) -> None:
+    def run(self, last_day: date, stop: datetime | None = None) -> None:
+        """Simulate to the end of `last_day`, or to `stop` if that comes first."""
         self.emit("opening balances", "OPEN", "finance", cash_eur=OPENING_CASH, parts=dict(self.part_stock),
                   finished={p: q for p, q in self.finished.items() if q}, stock_eur=self.stock_value())  # fmt: skip
         self.env.process(self.demand())
@@ -166,6 +171,7 @@ class World:
         self.env.process(self.vat_returns())
         self.env.process(self.cit_advances())
         end = datetime.combine(last_day + timedelta(days=1), time())
+        end = min(end, stop) if stop else end
         self.env.run(until=(end - datetime.combine(START, time())) / timedelta(minutes=1))
 
     # Customers
@@ -253,6 +259,10 @@ class World:
         while True:
             # A minute of work placed from now tells when the line is next staffed.
             opening = schedule(self.now, 1, line.shifts, hours)[0][0]
+            handover = self._handover(line.id)
+            if handover and handover.start < opening:
+                # Run elsewhere, the line can work outside its shifts.
+                opening = max(self.now, handover.start)
             yield self.until(opening)
             queued = [w for w in self.queue if self.products[w.product].line == line.id]
             ready = [w for w in queued if self._has_parts(w)]
@@ -261,7 +271,8 @@ class World:
             if not ready:
                 yield self.env.timeout(60)
                 continue
-            yield from self.service(line)
+            if not (handover and handover.start <= self.now):
+                yield from self.service(line)
             work = min(ready, key=self._urgency)
             if waiting_since:
                 idle = schedule(waiting_since, (self.now - waiting_since).total_seconds() / 60, line.shifts, hours)
@@ -269,6 +280,10 @@ class World:
                 self.emit("line waited for parts", self.next_id("WAIT"), line.id, hours=round(lost, 2))
                 waiting_since = None
             yield from self.make(line, work)
+
+    def _handover(self, line_id: str) -> Handover | None:
+        """The current or next time the line is run elsewhere."""
+        return next((h for h in self.handovers if h.line == line_id and h.end > self.now), None)
 
     def service(self, line: Line):
         """Service every station that is due, before the next work order starts."""
@@ -322,8 +337,25 @@ class World:
         self.emit("production started", work.id, line.id, product=work.product, qty=work.qty, lots=lots)
 
         remaining = work.qty * product.cycle_time / self._speed(line) / 60
+        per_unit = remaining / work.qty
         segments = []
-        while remaining > 0:
+        elsewhere = elsewhere_bad = 0
+        while remaining > 1e-6:
+            handover = self._handover(line.id)
+            if handover and handover.start <= self.now:
+                yield self.until(handover.end)
+                made = handover.good + handover.bad
+                taken = min(made, math.ceil(remaining / per_unit - 1e-6))
+                bad = round(handover.bad * taken / made) if made else 0
+                if taken:
+                    segments.append((handover.start, handover.end))
+                    remaining -= taken * per_unit
+                    elsewhere += taken
+                    elsewhere_bad += bad
+                # Units beyond what the order still needed are not counted anywhere.
+                self.emit("line handed back", work.id, line.id, since=handover.start, good=taken - bad, bad=bad,
+                          beyond=made - taken)  # fmt: skip
+                continue
             # Looked at in slices of a few hours, so that the hazard follows the wear.
             run = min(remaining, 240.0)
             hazards = [self._hazard(line, s) for s in line.stations]
@@ -332,8 +364,12 @@ class World:
             failed = failure < run
             run = max(1.0, failure) if failed else run
             stretch = schedule(self.now, run, line.shifts, hours)
+            if handover and stretch[-1][1] > handover.start:
+                stretch = [(a, min(b, handover.start)) for a, b in stretch if a < handover.start]
+                run = sum((b - a).total_seconds() for a, b in stretch) / 60
+                failed = False
             segments += stretch
-            yield self.until(stretch[-1][1])
+            yield self.until(stretch[-1][1] if stretch else handover.start)
             remaining -= run
             self.busy_minutes[line.id] += run
             for station in line.stations:
@@ -355,12 +391,14 @@ class World:
         from_parts = sum(
             sum(q * share for _, q, share in taken) / (product.bom[p] * work.qty) for p, taken in used.items()
         )
-        bad = work.qty * min(0.5, rules.scrap_rate * chance.uniform(0.5, 1.5) + from_parts)
-        scrap = round(bad * self.scenario.policy.final_detection)
+        # For units made elsewhere the bad ones were counted there.
+        bad = (work.qty - elsewhere) * min(0.5, rules.scrap_rate * chance.uniform(0.5, 1.5) + from_parts)
+        found = round(bad * self.scenario.policy.final_detection)
+        scrap = found + elsewhere_bad
         good = work.qty - scrap
         self.in_production[work.product] -= work.qty
         self.finished[work.product] += good
-        self.finished_lots[work.product].append([work.id, good, max(0.0, bad - scrap) / good])
+        self.finished_lots[work.product].append([work.id, good, max(0.0, bad - found) / max(1, good)])
         self.suspects[work.id] = [(p, lot) for p, taken in used.items() for lot, _, share in taken if share]
         self.profit[self.now.year, self.now.month] -= scrap * economics.material_cost(self.enterprise, product)
         self.emit("production finished", work.id, line.id, product=work.product, qty=work.qty, scrap=scrap,

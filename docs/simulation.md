@@ -1,6 +1,6 @@
 # Simulation
 
-`uv run opslab simulate` runs the company from 1 January 2026 up to today, so that what ERPNext shows as overdue
+`uv run opslab simulate` runs the company from 1 January 2026 up to now, so that what ERPNext shows as overdue
 really is. The simulation decides what happens and when;
 ERPNext records each event as it occurs, and the same events are written to a log for analysis.
 
@@ -83,6 +83,13 @@ On time (by customer segment), days late, revenue, penalties, operating profit, 
 supplier deliveries, rejected parts, nonconformities, complaints and their cost, breakdown and maintenance hours, hours lines waited for parts, and scrap. They are computed from the event
 log at constant EUR: operating profit leaves out exchange differences, and ERPNext's books remain the accounting
 record. The same seed gives every scenario the same customers, so differences come from what was changed.
+
+## Handing a line over
+
+A line can be run elsewhere for a while, such as in [3D](factory.md). For that time the simulation makes nothing on it
+and takes the reported good and bad units for the order that was on the line; the rest of the company carries on. The
+order is booked when all of it has been made, by whomever. Handovers are kept with the run's log, because replaying
+the history needs them.
 
 ## Keeping it running
 

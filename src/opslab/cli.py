@@ -3,7 +3,7 @@ import json
 import subprocess
 import sys
 from collections import Counter
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import httpx
@@ -53,6 +53,11 @@ def last_day(until: date | None) -> date:
     return until
 
 
+def moment(until: date) -> datetime | None:
+    """A run up to today ends now: what comes later today has not happened."""
+    return datetime.now() if until == date.today() else None
+
+
 def run_simulation(args) -> None:
     enterprise, until = load(), last_day(args.until)
     scenario = load_scenario(args.scenario)
@@ -62,7 +67,8 @@ def run_simulation(args) -> None:
         if books.has_postings():
             raise RuntimeError("ERPNext already has postings: run infra/erpnext/reset.sh and load-erp first")
     print(f"scenario {scenario.name}, seed {args.seed}, 2026-01-01 to {until}")
-    run = simulate(enterprise, until, args.seed, scenario, book=Booker(books) if books else None)
+    book = Booker(books) if books else None
+    run = simulate(enterprise, until, args.seed, scenario, book=book, stop=moment(until))
     print("\n" + report(run, until))
     if books:
         names = {a.number: a.name for a in enterprise.accounts}
@@ -90,7 +96,7 @@ def advance() -> None:
     already = len(read_log(folder / "events.jsonl"))
     scenario = load_scenario(settings["scenario"])
     until = last_day(None)
-    run = simulate(enterprise, until, settings["seed"], scenario, book=Booker(books), resume=True)
+    run = simulate(enterprise, until, settings["seed"], scenario, book=Booker(books), resume=True, stop=moment(until))
     new = Counter(event.activity for event in run.events[already:])
     print(f"booked {sum(new.values())} new events up to {until}")
     for activity, count in sorted(new.items()):

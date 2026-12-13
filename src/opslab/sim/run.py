@@ -6,12 +6,14 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from opslab.profile import Enterprise
+from opslab.sim import handover
 from opslab.sim.calendar import is_working_day, months
 from opslab.sim.measures import measure, table
 from opslab.sim.scenario import Scenario
 from opslab.sim.world import START, Event, World
 
 RUNS = Path(__file__).resolve().parents[3] / "data" / "runs"
+HANDOVERS = "handover.json"
 
 
 @dataclass
@@ -49,23 +51,28 @@ def simulate(
     log=print,
     runs: Path | None = RUNS,
     resume: bool = False,
+    stop: datetime | None = None,
 ) -> Run:
     """`book` records each event elsewhere as it happens. Without `runs` nothing is written to disk.
 
     A booked run lives in one place, `runs/erp`, because there is one ERPNext. With `resume` the same run is
-    replayed from the start: events already in its log are not booked again, only those after them.
+    replayed from the start: events already in its log are not booked again, only those after them. `stop` ends it
+    at a moment within the last day, normally now.
     """
     events: list[Event] = []
     name = scenario.name if scenario else "calm"
     path = file = month = None
     done: list[dict] = []
+    handovers: list = []
     if runs:
         folder = runs / ("erp" if book else f"{name}-{until}-seed{seed}-no-erp")
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / "events.jsonl"
         if resume:
             done = read_log(path)
+            handovers = handover.read(folder / HANDOVERS)
         elif book:
+            (folder / HANDOVERS).unlink(missing_ok=True)
             (folder / "run.json").write_text(json.dumps({"scenario": name, "seed": seed}))
         file = path.open("a" if resume else "w")
 
@@ -92,9 +99,9 @@ def simulate(
             file.write(json.dumps(record) + "\n")
             file.flush()
 
-    world = World(enterprise, seed, emit, scenario)
+    world = World(enterprise, seed, emit, scenario, handovers)
     try:
-        world.run(until)
+        world.run(until, stop)
         if len(events) < len(done):
             raise Diverged(f"ERPNext already holds history after {until}")
     finally:

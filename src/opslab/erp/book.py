@@ -1,0 +1,59 @@
+"""Record each simulation event in ERPNext as it happens."""
+
+from opslab.erp.actions import Books
+from opslab.sim.world import Event
+
+
+class Booker:
+    def __init__(self, books: Books):
+        self.books = books
+        self.sales: dict[str, dict] = {}
+        self.purchases: dict[str, dict] = {}
+        self.work: dict[str, str] = {}
+        self.costs: dict[str, str] = {}
+
+    def __call__(self, event: Event) -> list[str]:
+        """Book the event and return the names of the documents created."""
+        books, data, at, case = self.books, event.data, event.time, event.case
+        match event.activity:
+            case "opening balances":
+                return books.open_company(data["parts"], data["finished"], data["cash_eur"], at)
+
+            case "sales order received":
+                name = books.sales_order(data["customer"], data["product"], data["qty"], at, data["due"])
+                self.sales[case] = {"order": name, "product": data["product"]}
+            case "goods shipped":
+                name = books.deliver(self.sales[case]["order"], data["product"], at)
+            case "sales invoice issued":
+                sale = self.sales[case]
+                name = sale["invoice"] = books.sales_invoice(sale["order"], data["customer"], sale["product"], at)
+            case "customer paid":
+                name = books.pay("Sales Invoice", self.sales[case]["invoice"], at)
+
+            case "purchase order sent":
+                name = books.purchase_order(data["supplier"], data["quantities"], at)
+                self.purchases[case] = {"order": name}
+            case "goods received":
+                name = books.receive(self.purchases[case]["order"], at)
+            case "supplier invoice booked":
+                purchase = self.purchases[case]
+                name = purchase["invoice"] = books.purchase_invoice(purchase["order"], data["supplier"], at)
+            case "supplier paid":
+                name = books.pay("Purchase Invoice", self.purchases[case]["invoice"], at)
+
+            case "work order released":
+                name = self.work[case] = books.release(data["product"], data["qty"], at)
+            case "production started":
+                name = books.start(self.work[case], data["qty"], at)
+            case "production finished":
+                name = books.finish(self.work[case], data["qty"], data["segments"], at)
+
+            case "monthly costs booked":
+                name = self.costs[case] = books.book_costs(
+                    data["costs"]["departments"], data["costs"]["other"], at.date()
+                )
+            case "monthly costs paid":
+                return books.pay_costs(self.costs[case], at.date())
+            case _:
+                raise ValueError(f"no booking for {event.activity!r}")
+        return [name]

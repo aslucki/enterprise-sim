@@ -1,20 +1,25 @@
-"""Business events booked in ERPNext, each on an explicit date.
+"""Business events booked in ERPNext, each at an explicit moment.
 
 ERPNext would otherwise stamp documents with the wall clock and carry the order's exchange rate onto the invoice.
 """
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 
-from opslab import rates
+from opslab import economics, rates
 from opslab.erp.client import Client
 from opslab.erp.load import ABBR, UNITS, tax_category
-from opslab.profile import Customer, Enterprise
+from opslab.profile import Enterprise
 
 SELLING = "erpnext.selling.doctype.sales_order.sales_order"
 BUYING = "erpnext.buying.doctype.purchase_order.purchase_order"
 STORES = f"Stores - {ABBR}"
 WIP = f"Work In Progress - {ABBR}"
 FINISHED = f"Finished Goods - {ABBR}"
+SOCIAL_SHARE = 0.17
+
+
+def _posted(at: datetime) -> dict:
+    return {"posting_date": at.date().isoformat(), "posting_time": f"{at:%H:%M:%S}", "set_posting_time": 1}
 
 
 class Books:
@@ -28,8 +33,11 @@ class Books:
         self.parts = {p.id: p for p in enterprise.parts}
         self.suppliers = {s.id: s for s in enterprise.suppliers}
         self.customers = {c.id: c for c in enterprise.customers}
+        self.cost_centres = {line.id: f"{line.id} {line.name} - {ABBR}" for line in enterprise.lines}
+        self.main_cost_centre = f"Main - {ABBR}"
         rows = client.list("Account", {"company": self.company}, ("name", "account_number"))
         self.accounts = {r["account_number"]: r["name"] for r in rows}
+        self._templates: dict[str, dict] = {}
 
     def rate(self, day: date) -> float:
         return rates.rate_for(day, self.published)
@@ -40,53 +48,92 @@ class Books:
     def _taxes(self, kind: str, country: str) -> dict:
         """ERPNext applies tax rules in its forms, not to documents created through the API."""
         name = f"{kind} {tax_category(country)} - {ABBR}"
-        template = self.erp.get(f"{kind} Taxes and Charges Template", name)
-        fields = ("charge_type", "account_head", "rate", "description", "add_deduct_tax", "category")
-        return {
-            "taxes_and_charges": name,
-            "taxes": [{k: row[k] for k in fields if k in row} for row in template["taxes"]],
-        }
+        if name not in self._templates:
+            rows = self.erp.get(f"{kind} Taxes and Charges Template", name)["taxes"]
+            fields = ("charge_type", "account_head", "rate", "description", "add_deduct_tax", "category")
+            taxes = [{k: row[k] for k in fields if k in row} for row in rows]
+            self._templates[name] = {"taxes_and_charges": name, "taxes": taxes}
+        return self._templates[name]
 
-    def _map(self, method: str, source: str, day: date, **changes) -> dict:
+    def _map(self, method: str, source: str, at: datetime) -> dict:
         """Start a follow-on document from its predecessor, then date it and give it that day's rate."""
         doc = self.erp.call(method, source_name=source)
-        doc.update(posting_date=day.isoformat(), set_posting_time=1, conversion_rate=self.rate(day), **changes)
+        doc.update(**_posted(at), conversion_rate=self.rate(at.date()))
         return doc
+
+    # Opening state
+
+    def has_postings(self) -> bool:
+        return bool(self.erp.call("frappe.client.get_count", doctype="GL Entry"))
+
+    def open_company(self, parts: dict[str, float], finished: dict[str, int], cash: float, at: datetime) -> list[str]:
+        rate = self.rate(at.date())
+        stock = [(item, STORES, qty, self.parts[item].price) for item, qty in parts.items()]
+        stock += [
+            (item, FINISHED, qty, economics.material_cost(self.enterprise, self.products[item]))
+            for item, qty in finished.items()
+        ]
+        items = [
+            {"item_code": item, "warehouse": store, "qty": qty, "valuation_rate": round(price * rate, 4)}
+            for item, store, qty, price in stock
+        ]
+        counted = self._submit(
+            "Stock Reconciliation",
+            {
+                "company": self.company,
+                "purpose": "Opening Stock",
+                **_posted(at),
+                "expense_account": self.accounts["890"],
+                "cost_center": self.main_cost_centre,
+                "items": items,
+            },
+        )["name"]
+        value = -self.balances().get("890", 0)
+        money = self.journal(
+            at.date(),
+            "Opening cash and stock",
+            [("131", cash, {"exchange_rate": rate}), ("890", value, {}), ("800", -cash * rate - value, {})],
+        )
+        return [counted, money]
 
     # Sales
 
-    def sales_order(self, customer: Customer, product: str, qty: int, day: date, due: date) -> str:
+    def sales_order(self, customer: str, product: str, qty: int, at: datetime, due: date) -> str:
         values = {
             "company": self.company,
-            "customer": customer.name,
-            "transaction_date": day.isoformat(),
+            "customer": self.customers[customer].name,
+            "transaction_date": at.date().isoformat(),
             "delivery_date": due.isoformat(),
             "currency": self.currency,
-            "conversion_rate": self.rate(day),
+            "conversion_rate": self.rate(at.date()),
             "items": [{"item_code": product, "qty": qty, "rate": self.products[product].price, "warehouse": FINISHED}],
-            **self._taxes("Sales", customer.country),
+            **self._taxes("Sales", self.customers[customer].country),
         }
         return self._submit("Sales Order", values)["name"]
 
-    def deliver(self, sales_order: str, day: date) -> str:
-        doc = self._map(f"{SELLING}.make_delivery_note", sales_order, day)
+    def deliver(self, sales_order: str, product: str, at: datetime) -> str:
+        doc = self._map(f"{SELLING}.make_delivery_note", sales_order, at)
+        for item in doc["items"]:
+            item["cost_center"] = self.cost_centres[self.products[product].line]
         return self._submit("Delivery Note", doc)["name"]
 
-    def sales_invoice(self, sales_order: str, customer: Customer, day: date) -> str:
-        doc = self._map(f"{SELLING}.make_sales_invoice", sales_order, day)
+    def sales_invoice(self, sales_order: str, customer: str, product: str, at: datetime) -> str:
+        party = self.customers[customer]
+        doc = self._map(f"{SELLING}.make_sales_invoice", sales_order, at)
         # Domestic, intra-EU and export revenue are kept apart, which ERPNext's single default cannot do.
-        income = self.accounts[{"Domestic": "700", "EU": "701", "Import": "702"}[tax_category(customer.country)]]
+        income = self.accounts[{"Domestic": "700", "EU": "701", "Import": "702"}[tax_category(party.country)]]
         for item in doc["items"]:
             item["income_account"] = income
-        doc["due_date"] = (day + timedelta(days=customer.payment_days)).isoformat()
+            item["cost_center"] = self.cost_centres[self.products[product].line]
+        doc["due_date"] = (at.date() + timedelta(days=party.payment_days)).isoformat()
         doc.pop("payment_schedule", None)
         return self._submit("Sales Invoice", doc)["name"]
 
     # Procurement
 
-    def purchase_order(self, supplier: str, quantities: dict[str, float], day: date) -> str:
+    def purchase_order(self, supplier: str, quantities: dict[str, float], at: datetime) -> str:
         party = self.suppliers[supplier]
-        due = day + timedelta(days=party.lead_time_days)
+        due = (at.date() + timedelta(days=party.lead_time_days)).isoformat()
         items = [
             {
                 "item_code": part,
@@ -94,37 +141,37 @@ class Books:
                 "rate": self.parts[part].price,
                 "uom": UNITS[self.parts[part].unit],
                 "warehouse": STORES,
-                "schedule_date": due.isoformat(),
+                "schedule_date": due,
             }
             for part, qty in quantities.items()
         ]
         values = {
             "company": self.company,
             "supplier": party.name,
-            "transaction_date": day.isoformat(),
-            "schedule_date": due.isoformat(),
+            "transaction_date": at.date().isoformat(),
+            "schedule_date": due,
             "currency": self.currency,
-            "conversion_rate": self.rate(day),
+            "conversion_rate": self.rate(at.date()),
             "items": items,
             **self._taxes("Purchase", party.country),
         }
         return self._submit("Purchase Order", values)["name"]
 
-    def receive(self, purchase_order: str, day: date) -> str:
-        doc = self._map(f"{BUYING}.make_purchase_receipt", purchase_order, day)
+    def receive(self, purchase_order: str, at: datetime) -> str:
+        doc = self._map(f"{BUYING}.make_purchase_receipt", purchase_order, at)
         return self._submit("Purchase Receipt", doc)["name"]
 
-    def purchase_invoice(self, purchase_order: str, supplier: str, day: date) -> str:
-        doc = self._map(f"{BUYING}.make_purchase_invoice", purchase_order, day)
-        terms = self.suppliers[supplier].payment_days
+    def purchase_invoice(self, purchase_order: str, supplier: str, at: datetime) -> str:
+        doc = self._map(f"{BUYING}.make_purchase_invoice", purchase_order, at)
+        day = at.date()
         doc.update(bill_no=f"{supplier}-{purchase_order}", bill_date=day.isoformat())
-        doc["due_date"] = (day + timedelta(days=terms)).isoformat()
+        doc["due_date"] = (day + timedelta(days=self.suppliers[supplier].payment_days)).isoformat()
         doc.pop("payment_schedule", None)
         return self._submit("Purchase Invoice", doc)["name"]
 
     # Money
 
-    def pay(self, doctype: str, invoice: str, day: date) -> str:
+    def pay(self, doctype: str, invoice: str, at: datetime) -> str:
         """Settle an invoice in full into, or from, the EUR bank account.
 
         Built here because ERPNext's get_payment_entry looks up the rate for today, not for the payment date.
@@ -133,11 +180,11 @@ class Books:
         incoming = doctype == "Sales Invoice"
         party_type = "Customer" if incoming else "Supplier"
         party_account = doc["debit_to" if incoming else "credit_to"]
-        bank, amount, rate = self.accounts["131"], doc["outstanding_amount"], self.rate(day)
+        bank, amount, rate = self.accounts["131"], doc["outstanding_amount"], self.rate(at.date())
         values = {
             "company": self.company,
             "payment_type": "Receive" if incoming else "Pay",
-            "posting_date": day.isoformat(),
+            "posting_date": at.date().isoformat(),
             "party_type": party_type,
             "party": doc[party_type.lower()],
             "paid_from": party_account if incoming else bank,
@@ -149,58 +196,104 @@ class Books:
             "source_exchange_rate": rate,
             "target_exchange_rate": rate,
             "reference_no": invoice,
-            "reference_date": day.isoformat(),
+            "reference_date": at.date().isoformat(),
             "references": [{"reference_doctype": doctype, "reference_name": invoice, "allocated_amount": amount}],
         }
         return self._submit("Payment Entry", values)["name"]
 
+    def journal(self, day: date, remark: str, rows: list[tuple[str, float, dict]]) -> str:
+        """Rows are (account number, amount, extra fields); positive is a debit, in the account's currency."""
+        accounts = []
+        for number, amount, extra in rows:
+            side = "debit_in_account_currency" if amount > 0 else "credit_in_account_currency"
+            row = {"account": self.accounts[number], side: round(abs(amount), 2), "cost_center": self.main_cost_centre}
+            accounts.append(row | extra)
+        values = {
+            "company": self.company,
+            "posting_date": day.isoformat(),
+            "user_remark": remark,
+            "multi_currency": 1,
+            "accounts": accounts,
+        }
+        return self._submit("Journal Entry", values)["name"]
+
+    def book_costs(self, departments: dict[str, float], other: float, day: date) -> str:
+        """The month's payroll and overheads, given in EUR, booked as PLN liabilities."""
+        rate = self.rate(day)
+        rows, wages_total, social_total = [], 0.0, 0.0
+        for name, amount in departments.items():
+            centre = {"cost_center": f"{name} - {ABBR}"}
+            social = round(amount * rate * SOCIAL_SHARE, 2)
+            wages = round(amount * rate - social, 2)
+            rows += [("405", wages, centre), ("406", social, centre)]
+            wages_total, social_total = wages_total + wages, social_total + social
+        other_pln = round(other * rate, 2)
+        rows += [("403", other_pln, {}), ("231", -wages_total, {}), ("229", -social_total, {}), ("240", -other_pln, {})]
+        return self.journal(day, "Monthly payroll and overheads", rows)
+
+    def pay_costs(self, accrual: str, day: date) -> list[str]:
+        """Change enough EUR into PLN, then settle the liabilities of one month."""
+        owed = {
+            row["account"]: row["credit"] for row in self.erp.get("Journal Entry", accrual)["accounts"] if row["credit"]
+        }
+        numbers = {name: number for number, name in self.accounts.items()}
+        total, rate = sum(owed.values()), self.rate(day)
+        eur = round(total / rate, 2)
+        # A one grosz rounding difference from the conversion goes to the rounding account.
+        rounding = round(eur * rate, 2) - total
+        exchange = [("130", total, {}), ("131", -eur, {"exchange_rate": rate})]
+        if abs(rounding) >= 0.005:
+            exchange.append(("769", rounding, {}))
+        rows = [(numbers[account], amount, {}) for account, amount in owed.items()] + [("130", -total, {})]
+        return [self.journal(day, "Currency exchange", exchange), self.journal(day, "Payroll and overheads", rows)]
+
     # Production
 
-    def produce(self, product: str, qty: int, day: date) -> str:
-        """One work order, run without interruption from 06:00 at the line's ideal speed."""
+    def release(self, product: str, qty: int, at: datetime) -> str:
         bom = self.erp.list("BOM", {"item": product, "is_default": 1, "docstatus": 1})[0]["name"]
-        start = datetime.combine(day, time(6))
-        order = self._submit(
-            "Work Order",
-            {
-                "company": self.company,
-                "production_item": product,
-                "bom_no": bom,
-                "qty": qty,
-                "wip_warehouse": WIP,
-                "fg_warehouse": FINISHED,
-                "source_warehouse": STORES,
-                "planned_start_date": str(start),
-            },
-        )["name"]
-        self._stock_entry(order, "Material Transfer for Manufacture", qty, day, "06:00:00")
-        minutes = qty * self.products[product].cycle_time / 60
-        for row in self.erp.list("Job Card", {"work_order": order}):
-            card = self.erp.get("Job Card", row["name"])
-            end = start + timedelta(minutes=minutes)
-            card["time_logs"] = [{"from_time": str(start), "to_time": str(end), "completed_qty": qty}]
-            card["posting_date"] = day.isoformat()
-            self.erp.update("Job Card", row["name"], card | {"docstatus": 1})
-        self._stock_entry(order, "Manufacture", qty, day, "23:00:00")
-        return order
+        values = {
+            "company": self.company,
+            "production_item": product,
+            "bom_no": bom,
+            "qty": qty,
+            "wip_warehouse": WIP,
+            "fg_warehouse": FINISHED,
+            "source_warehouse": STORES,
+            "planned_start_date": f"{at:%Y-%m-%d %H:%M:%S}",
+        }
+        return self._submit("Work Order", values)["name"]
 
-    def _stock_entry(self, work_order: str, purpose: str, qty: int, day: date, time: str) -> str:
+    def start(self, work_order: str, qty: int, at: datetime) -> str:
+        return self._stock_entry(work_order, "Material Transfer for Manufacture", qty, at)
+
+    def finish(self, work_order: str, qty: int, segments: list[tuple[datetime, datetime]], at: datetime) -> str:
+        """Record the hours worked, one time log per stretch within a shift, then receive the goods."""
+        for row in self.erp.list("Job Card", {"work_order": work_order}):
+            card = self.erp.get("Job Card", row["name"])
+            card["time_logs"] = [
+                {"from_time": str(begin), "to_time": str(end), "completed_qty": qty if i == len(segments) - 1 else 0}
+                for i, (begin, end) in enumerate(segments)
+            ]
+            card["posting_date"] = at.date().isoformat()
+            self.erp.update("Job Card", row["name"], card | {"docstatus": 1})
+        return self._stock_entry(work_order, "Manufacture", qty, at)
+
+    def _stock_entry(self, work_order: str, purpose: str, qty: int, at: datetime) -> str:
         doc = self.erp.call(
             "erpnext.manufacturing.doctype.work_order.work_order.make_stock_entry",
             work_order_id=work_order,
             purpose=purpose,
             qty=qty,
         )
-        doc.update(posting_date=day.isoformat(), posting_time=time, set_posting_time=1)
+        doc.update(_posted(at))
         return self._submit("Stock Entry", doc)["name"]
 
     def balances(self) -> dict[str, float]:
         """Debit minus credit per account number, in PLN."""
         names = {name: number for number, name in self.accounts.items()}
         result: dict[str, float] = {}
-        for row in self.erp.list(
-            "GL Entry", {"company": self.company, "is_cancelled": 0}, ("account", "debit", "credit")
-        ):
+        rows = self.erp.list("GL Entry", {"company": self.company, "is_cancelled": 0}, ("account", "debit", "credit"))
+        for row in rows:
             number = names[row["account"]]
             result[number] = result.get(number, 0) + row["debit"] - row["credit"]
         return dict(sorted(result.items()))

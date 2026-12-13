@@ -4,8 +4,8 @@ Herschel Drive Systems as a simulated mid-sized manufacturer of electromechanica
 production and the business environment interact, and what AI changes when added to it. The customers,
 suppliers, products and figures are invented and describe no real business.
 
-**Status:** the company and its processes are defined and its master data loads into a local ERPNext. A single order can be booked
-from purchasing to payment; nothing is simulated yet.
+**Status:** the company and its processes are defined and its master data loads into a local ERPNext. The company runs in simulated time,
+from customer orders to payments, without disruptions so far.
 
 ## Try it
 
@@ -41,8 +41,17 @@ materials and production lines. It can be run again after changing [enterprise/]
 not duplicated, and records removed from the files are left in place. To start over, `docker compose down -v`,
 `up -d` and load again.
 
-`uv run opslab walkthrough` then books one automotive order, from buying the parts to receiving payment, and
-prints the resulting account balances. It needs an ERPNext without postings.
+## Simulate
+
+```bash
+uv run opslab simulate                      # first quarter of 2026, booked in ERPNext (several minutes)
+uv run opslab simulate --no-erp             # the same without ERPNext, in seconds
+uv run opslab simulate --until 2026-06-30 --seed 7
+```
+
+A run that books into ERPNext needs one without postings: `infra/erpnext/reset.sh` empties it (containers keep
+running), then `uv run opslab load-erp`. How the company behaves and what is left out is described in
+[docs/simulation.md](docs/simulation.md).
 
 Exchange rates come from the National Bank of Poland and are stored in [reference/](reference/);
 `uv run opslab fetch-rates` updates them.
@@ -54,6 +63,7 @@ Exchange rates come from the National Bank of Poland and are stored in [referenc
 | [enterprise/](enterprise/) | Master data: organization, lines, products, parts, suppliers, customers, chart of accounts |
 | [docs/company.md](docs/company.md) | The company and the operating tensions built into it |
 | [docs/processes.md](docs/processes.md) | Core business processes, ownership and measures |
+| [docs/simulation.md](docs/simulation.md) | How the simulation behaves, its event log and limits |
 | [infra/erpnext/](infra/erpnext/) | Local ERPNext |
 | [reference/](reference/) | External reference data |
-| [src/opslab/](src/opslab/) | Loading, validation and derived figures |
+| [src/opslab/](src/opslab/) | Validation, simulation and ERPNext integration |

@@ -123,7 +123,9 @@ class Loader:
             self.erp.ensure("Price List", name, values | {"enabled": 1})
         self.erp.ensure("Selling Settings", "Selling Settings", {"selling_price_list": self.sales_prices})
         self.erp.ensure("Buying Settings", "Buying Settings", {"buying_price_list": self.purchase_prices})
-        self.erp.ensure("Manufacturing Settings", "Manufacturing Settings", {"enable_operations_and_job_cards": 1})
+        # The simulation decides when lines work, so ERPNext must not plan capacity itself.
+        manufacturing = {"enable_operations_and_job_cards": 1, "disable_capacity_planning": 1}
+        self.erp.ensure("Manufacturing Settings", "Manufacturing Settings", manufacturing)
 
     def exchange_rates(self) -> None:
         # Only the rates we load may be used: no online provider, and no falling back to an older date.

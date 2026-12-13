@@ -108,6 +108,13 @@ class Supplier(Record):
     lead_time_days: int
     on_time: float = Field(ge=0, le=1)
     payment_days: int
+    express_saves_days: int = 0
+    express_premium: float = 0
+
+
+class SecondSource(Record):
+    supplier: str
+    price_factor: float = Field(gt=0)
 
 
 class Part(Record):
@@ -116,6 +123,7 @@ class Part(Record):
     unit: str
     price: float = Field(gt=0)
     supplier: str
+    second: SecondSource | None = None
 
 
 class Customer(Record):
@@ -183,8 +191,9 @@ class Enterprise(Record):
             if unknown := product.bom.keys() - parts.keys():
                 raise ValueError(f"product {product.id}: unknown parts {sorted(unknown)}")
         for part in self.parts:
-            if part.supplier not in suppliers:
-                raise ValueError(f"part {part.id}: unknown supplier {part.supplier}")
+            for supplier in [part.supplier] + ([part.second.supplier] if part.second else []):
+                if supplier not in suppliers:
+                    raise ValueError(f"part {part.id}: unknown supplier {supplier}")
         for customer in self.customers:
             if unknown := customer.demand.keys() - products.keys():
                 raise ValueError(f"customer {customer.id}: unknown products {sorted(unknown)}")

@@ -48,6 +48,7 @@ accounts:
   - {number: "404", name: Taxes and fees, root: Expense}
   - {number: "405", name: Wages and salaries, root: Expense}
   - {number: "406", name: Social insurance and benefits, root: Expense}
+  - {number: "407", name: Express freight, root: Expense}
   - {number: "409", name: Other costs, root: Expense}
   - {number: "490", name: Costs absorbed into products, root: Expense, type: Expenses Included In Valuation}
 

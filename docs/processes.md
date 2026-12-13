@@ -43,7 +43,7 @@ Measures: **OEE**, schedule adherence, **inventory value**.
 
 ## 4. Procure to pay
 
-Material requirements from the plan → purchase order → supplier confirmation → follow-up of late deliveries →
+Material requirements from the forecast → purchase order → supplier confirmation → follow-up of late deliveries →
 goods receipt → incoming inspection → supplier invoice matched to order and receipt → payment.
 Owner: Procurement; receipt by Logistics, inspection by Quality, payment by Finance. System: ERP.
 

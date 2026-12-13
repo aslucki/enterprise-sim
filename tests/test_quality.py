@@ -35,7 +35,10 @@ def test_corrective_actions_remove_causes_and_so_less_is_scrapped(with_actions, 
 
     assert results["cause removed"] > 0
     assert not [e for e in without_actions if e.activity.startswith("corrective action")]
-    assert scrapped(with_actions) < 0.8 * scrapped(without_actions)
+    # One run can be lucky either way, so the amounts are compared over a few.
+    seeds = (2, 3, 4)
+    helped = sum(scrapped(run("baseline", seed)) for seed in seeds)
+    assert helped < 0.8 * sum(scrapped(run("no-corrective-actions", seed)) for seed in seeds)
 
 
 def test_each_line_or_supplier_has_one_action_at_a_time_and_engineers_are_limited(with_actions):

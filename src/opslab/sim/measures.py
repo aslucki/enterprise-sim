@@ -34,7 +34,8 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
             "breakdown_hours",
             "maintenance_hours",
         ]
-        + ["waiting_hours", "late_deliveries", "cash", "quotations", "won", "lost", "list_value"],
+        + ["waiting_hours", "late_deliveries", "cash", "quotations", "won", "lost", "list_value"]
+        + ["expedited", "second_orders", "urgency_cost", "short_deliveries", "freight"],
         0.0,
     )
     stock, days_late = [], []
@@ -62,7 +63,15 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
                     total["materials"] += data["material_cost"]
                     if data["days_late"]:
                         days_late.append(data["days_late"])
+            case "delivery expedited" if inside:
+                total["expedited"] += 1
+                total["urgency_cost"] += data["cost"]
+            case "purchase order sent" if inside and "premium" in data:
+                total["second_orders"] += 1
+                total["urgency_cost"] += data["premium"]
+                total["materials"] += data["premium"]
             case "goods received" if inside:
+                total["short_deliveries"] += bool(data.get("more"))
                 total["late_deliveries"] += bool(data["days_late"])
                 total["rejected"] += sum(data["rejected"].values())
             case "complaint received" if inside:
@@ -96,6 +105,7 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
                     sum(d["gross"] + d["employer"] for d in costs["departments"].values()) + costs["other"]
                 )
                 total["penalties"] += costs["penalties"]
+                total["freight"] += costs["freight"]
                 total["claims"] += costs["claims"]
                 stock.append(data["stock_eur"])
 
@@ -111,7 +121,12 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
     # No month has ended yet in the period: there is no figure, which is not the same as no stock.
     result["stock"] = sum(stock) / len(stock) if stock else float("nan")
     result["profit"] = (
-        total["revenue"] - total["materials"] - total["fixed_costs"] - total["penalties"] - total["claims"]
+        total["revenue"]
+        - total["materials"]
+        - total["fixed_costs"]
+        - total["penalties"]
+        - total["claims"]
+        - total["freight"]
     )
     result["net_profit"] = result["profit"] - CIT_RATE * max(0.0, result["profit"])
     return result
@@ -135,6 +150,10 @@ ROWS = [
     ("late_deliveries", "Late supplier deliveries", "{:.0f}"),
     ("breakdown_hours", "Breakdown hours", "{:.0f}"),
     ("maintenance_hours", "Preventive maintenance hours", "{:.0f}"),
+    ("short_deliveries", "Short deliveries", "{:.0f}"),
+    ("expedited", "Deliveries expedited", "{:.0f}"),
+    ("second_orders", "Orders to second suppliers", "{:.0f}"),
+    ("urgency_cost", "Express and second source, EUR k", "{:.0f}"),
     ("waiting_hours", "Hours waiting for parts", "{:.0f}"),
     ("scrapped", "Units scrapped, thousand", "{:.1f}"),
     ("rejected", "Parts rejected on receipt, thousand", "{:.1f}"),
@@ -154,6 +173,7 @@ SCALE = {
     "scrapped": 1e-3,
     "rejected": 1e-3,
     "claims": 1e-3,
+    "urgency_cost": 1e-3,
 }
 
 

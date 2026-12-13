@@ -1,0 +1,4 @@
+# Baseline, buying parts by the annual average instead of the forecast.
+extends: baseline
+policy:
+  planning: average

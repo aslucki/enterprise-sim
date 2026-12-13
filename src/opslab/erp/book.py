@@ -39,7 +39,13 @@ class Booker:
             case "purchase order sent":
                 self.purchases[case] = {"order": first}
             case "goods received":
-                self.purchases[case] |= {"receipt": first, "short": bool(event.data["rejected"])}
+                order = self.purchases[event.data.get("order", case)]
+                # An order with refused units is closed once nothing more is coming.
+                order["refused"] = order.get("refused", False) or bool(event.data["rejected"])
+                if "order" in event.data:
+                    self.purchases[case] = {"order": order["order"]}
+                closes = order["refused"] and not event.data.get("more")
+                self.purchases[case] |= {"receipt": first, "short": closes}
             case "supplier invoice booked":
                 self.purchases[case]["invoice"] = first
             case "work order released":
@@ -89,9 +95,14 @@ class Booker:
                 name = books.pay("Sales Invoice", self.sales[case]["invoice"], at)
 
             case "purchase order sent":
-                name = books.purchase_order(data["supplier"], data["quantities"], at)
+                name = books.purchase_order(data["supplier"], data["quantities"], at, data.get("price_factor", 1.0))
             case "goods received":
-                return books.receive(self.purchases[case]["order"], data["rejected"], at)
+                order = self.purchases[data.get("order", case)]["order"]
+                return books.receive(order, data["rejected"], at, data.get("delivered"))
+            case "delivery delayed" | "delivery expedited":
+                return []
+            case "forecast issued":
+                name = books.forecast(data["items"], at)
             case "supplier invoice booked":
                 purchase = self.purchases[case]
                 name = books.purchase_invoice(purchase["receipt"], data["supplier"], at)
@@ -117,7 +128,7 @@ class Booker:
             case "monthly costs booked":
                 costs = data["costs"]
                 charges = costs["penalties"] + costs["claims"]
-                name = books.book_costs(costs["departments"], costs["other"], charges, at.date())
+                name = books.book_costs(costs["departments"], costs["other"], charges, costs["freight"], at.date())
             case "salaries and overheads paid":
                 return books.pay_accrued(self.costs[case], ("231", "240"), at.date(), "Salaries and overheads")
             case "social insurance paid":

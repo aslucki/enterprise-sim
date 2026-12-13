@@ -2,6 +2,7 @@
 
 from datetime import date
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import Field
@@ -17,6 +18,8 @@ class Demand(Record):
     rush_probability: float = 0
     rush_extra: float = 0
     rush_lead_days: int = 3
+    level_drift: float = 0  # weekly step of each product's demand level
+    forecast_error: float = 0  # of the OEM's schedule one week ahead; grows with the square root of the weeks
 
 
 class Sales(Record):
@@ -39,6 +42,9 @@ class Supply(Record):
     late_deliveries: bool = False
     delay_share: tuple[float, float] = (0.1, 0.4)
     outages: list[Outage] = []
+    short_deliveries: float = 0  # chance that part of a delivery is missing and follows later
+    short_share: tuple[float, float] = (0.1, 0.4)
+    short_days: tuple[int, int] = (5, 15)
 
 
 class Production(Record):
@@ -74,6 +80,9 @@ class Penalties(Record):
 
 
 class Policy(Record):
+    planning: Literal["forecast", "average"] = "forecast"  # what purchasing expects to need
+    expedite: bool = False  # pay for faster transport when a part is about to run out
+    second_source: bool = True  # buy from the dearer second supplier when the first would be too late
     quote_price: float = 1.0  # quoted price against the list price
     quote_days: tuple[int, int] = (2, 8)  # working days to answer an enquiry
     price_concession: float = 0.5  # share of a requested price reduction that is granted

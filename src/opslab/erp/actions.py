@@ -183,6 +183,22 @@ class Books:
         }
         return self.erp.insert("Item Price", values)["name"]
 
+    def forecast(self, items: list, at: datetime) -> str:
+        """The demand planning expects, week by week."""
+        rows = [{"item_code": p, "delivery_date": day.isoformat(), "demand_qty": qty, "warehouse": FINISHED}
+                for p, day, qty in items]  # fmt: skip
+        values = {
+            "company": self.company,
+            "posting_date": at.date().isoformat(),
+            "from_date": rows[0]["delivery_date"],
+            "frequency": "Weekly",
+            "demand_number": len({day for _, day, _ in items}),
+            "parent_warehouse": f"All Warehouses - {ABBR}",
+            "selected_items": [{"item_code": p} for p in sorted({p for p, _, _ in items})],
+            "items": rows,
+        }
+        return self.erp.insert("Sales Forecast", values)["name"]
+
     def sales_order(self, customer: str, product: str, qty: int, at: datetime, due: date, price: float) -> str:
         values = {
             "company": self.company,
@@ -216,14 +232,14 @@ class Books:
 
     # Procurement
 
-    def purchase_order(self, supplier: str, quantities: dict[str, float], at: datetime) -> str:
+    def purchase_order(self, supplier: str, quantities: dict[str, float], at: datetime, factor: float = 1.0) -> str:
         party = self.suppliers[supplier]
         due = (at.date() + timedelta(days=party.lead_time_days)).isoformat()
         items = [
             {
                 "item_code": part,
                 "qty": qty,
-                "rate": self.parts[part].price,
+                "rate": round(self.parts[part].price * factor, 4),
                 "uom": UNITS[self.parts[part].unit],
                 "warehouse": STORES,
                 "schedule_date": due,
@@ -242,9 +258,17 @@ class Books:
         }
         return self._place("Purchase Order", values)
 
-    def receive(self, purchase_order: str, rejected: dict[str, float], at: datetime) -> list[str]:
+    def receive(
+        self, purchase_order: str, rejected: dict[str, float], at: datetime, delivered: dict[str, float] | None = None
+    ) -> list[str]:
         """Receipt and the incoming inspection of each part on it. Refused units go to their own warehouse."""
         doc = self._map(f"{BUYING}.make_purchase_receipt", purchase_order, at)
+        if delivered is not None:
+            # A short delivery, or the rest of one: receive what came, not all that is still open.
+            doc["items"] = [row for row in doc["items"] if delivered.get(row["item_code"])]
+            for row in doc["items"]:
+                qty = delivered[row["item_code"]]
+                row.update(qty=qty, received_qty=qty, stock_qty=qty)
         for row in doc["items"]:
             if refused := rejected.get(row["item_code"]):
                 row.update(received_qty=row["qty"], rejected_qty=refused, rejected_warehouse=REJECTED)
@@ -318,7 +342,9 @@ class Books:
         }
         return self._submit("Journal Entry", values)["name"]
 
-    def book_costs(self, departments: dict[str, dict], other: float, penalties: float, day: date) -> str:
+    def book_costs(
+        self, departments: dict[str, dict], other: float, penalties: float, freight: float, day: date
+    ) -> str:
         """The month's payroll and overheads, given in EUR, booked as PLN liabilities."""
         rate = self.rate(day)
         rows = []
@@ -332,7 +358,11 @@ class Books:
             zus_total, pit_total = zus_total + zus, pit_total + pit
         other_pln, penalties_pln = round(other * rate, 2), round(penalties * rate, 2)
         rows += [("403", other_pln, {}), ("231", -round(net_total, 2), {}), ("229", -round(zus_total, 2), {})]
-        rows += [("228", -round(pit_total, 2), {}), ("240", -round(other_pln + penalties_pln, 2), {})]
+        freight_pln = round(freight * rate, 2)
+        rows.append(("228", -round(pit_total, 2), {}))
+        rows.append(("240", -round(other_pln + penalties_pln + freight_pln, 2), {}))
+        if freight_pln:
+            rows.append(("407", freight_pln, {}))
         if penalties_pln:
             rows.append(("762", penalties_pln, {}))
         return self.journal(day, "Monthly payroll and overheads", rows)

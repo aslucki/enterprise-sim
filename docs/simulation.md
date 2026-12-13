@@ -18,7 +18,9 @@ ERPNext records each event as it occurs, and the same events are written to a lo
 | With each finished work order | Final inspection | Bad units are scrapped; a high share of scrap opens a nonconformity report |
 | Days after a shipment | Customer complaint | If a bad unit slipped through; contained, traced and closed within weeks, at a cost |
 | After a report or a car maker's complaint | Corrective action | A quality engineer looks for the cause on the line or at the supplier |
-| Mondays | Purchasing | Order up to what covers the supplier's lead time, one week and 10 safety days, in lots of 500 |
+| Mondays | Purchasing | Order up to what the forecast needs for the supplier's lead time, one week and 10 safety days, in lots of 500 |
+| Every working day | Shortage check | A part that would run out before its delivery is bought from a second supplier, if it has one |
+| Monthly | Forecast | What the company expects to sell in each of the next 12 weeks |
 | On the due date | Shipping and invoicing | An order leaves when its whole quantity is in stock |
 | By payment terms | Payments | In EUR, at the NBP rate of the day |
 | Month end | Payroll and overheads | Booked in PLN with employee and employer contributions and income tax |
@@ -66,13 +68,34 @@ A file in [scenarios/](../scenarios/) says what goes wrong and which rules the c
 | `no-corrective-actions` | Baseline, with nobody looking for the causes of defects |
 | `quote-higher` | Baseline, quoting 5% above the list price |
 | `hold-prices` | Baseline, refusing every yearly price reduction |
+| `average-planning` | Baseline, buying parts by the annual average instead of the forecast |
+| `express` | Baseline, also paying for express transport |
+| `motor-crisis-no-reaction` | The motor crisis without turning to the second supplier |
 | `l2-no-jams` | Baseline, with the gear motor line free of uneven times and jams: what they cost over a year |
 
-Disruptions available: causes of defects that last (above), late supplier deliveries (as often as each supplier's
+Disruptions available: causes of defects that last (above), short deliveries, demand drifting from the forecast, late supplier deliveries (as often as each supplier's
 `on_time` figure says), supplier
 outages, line breakdowns with a few long repairs, scrap, defective supplier lots, customer complaints, seasonal demand and urgent OEM
-orders, customers paying late, and penalties on late OEM deliveries. Company rules that can be changed: safety
+orders, customers paying late, and penalties on late OEM deliveries. Company rules that can be changed: how purchasing plans and reacts to shortages, safety
 stock of finished goods and parts, the purchasing review period, how long maintenance may be postponed and how much inspection catches.
+
+## Forecast and supply
+
+The OEM sends a schedule of 12 weeks. The week it orders is firm; further out it is less accurate, and it does not
+announce urgent orders. For other customers the company forecasts from its sales plan and the season, slowly corrected
+by what has been ordered. Demand for each product also drifts away from the plan. Purchasing covers what this forecast
+needs; `average-planning` buys by the annual average instead.
+
+Deliveries are late, or come short with the rest following days later, and a supplier can stop altogether. A supplier
+says so shortly before the goods were due, or at once when it has stopped. A few parts have a second supplier, dearer
+and with its own lead time, used when a line would otherwise stand. Express transport can bring a delivery some days
+sooner for a share of its value. It is off by default: with the figures used here it costs more than it saves in a
+normal year, though it helps the OEM in a crisis. To see what each is worth:
+
+```bash
+uv run opslab compare baseline express average-planning
+uv run opslab compare motor-crisis motor-crisis-no-reaction
+```
 
 ## Quality and traceability
 
@@ -126,7 +149,7 @@ uv run opslab compare calm baseline motor-crisis motor-crisis-buffered
 ```
 
 On time (by customer segment), days late, revenue, prices against list, quotations sent and won, penalties, operating profit, cash, month-end stock, late
-supplier deliveries, rejected parts, nonconformities, complaints and their cost, breakdown and maintenance hours, hours lines waited for parts, and scrap. They are computed from the event
+supplier deliveries, short and express deliveries, orders to second suppliers, rejected parts, nonconformities, complaints and their cost, breakdown and maintenance hours, hours lines waited for parts, and scrap. They are computed from the event
 log at constant EUR: operating profit leaves out exchange differences, and ERPNext's books remain the accounting
 record. The same seed gives every scenario the same customers, so differences come from what was changed.
 
@@ -163,12 +186,13 @@ happened, and Sales and Purchase Orders carry only a date.
 
 ## Not modelled yet
 
-- Short deliveries, goods returned by customers, changes to orders already placed.
+- Goods returned by customers, changes to orders already placed.
+- Ordinary transport cost (part of other overheads); express shipping to customers.
 - New customers and prospects, tenders for new OEM parts, and the engineering time a quotation takes.
-- The OEM's forecast beyond the week it orders.
+- Forecasts for suppliers, capacity planning from the forecast, building stock ahead of a season.
 - Rework and acceptance by concession; extra inspection cost; blocking suspect stock after a complaint.
 - The engineers' time and the price of a corrective action; preventive actions.
-- Overtime, expediting, second suppliers: the company cannot yet react beyond its planning rules.
+- Overtime: the company cannot yet add capacity.
 - Changeovers between products.
 - Labour and overhead in product cost: stock is valued at materials only.
 - Fixed assets and depreciation: depreciation is paid in cash with other overheads.

@@ -1,0 +1,4 @@
+# The motor crisis without turning to the second supplier.
+extends: motor-crisis
+policy:
+  second_source: false

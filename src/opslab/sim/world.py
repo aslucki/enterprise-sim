@@ -19,6 +19,11 @@ from opslab.sim.taxes import CIT_RATE, payroll
 START = date(2026, 1, 1)
 OPENING_CASH = 3_000_000  # EUR
 DOMESTIC_VAT = 0.23
+HORIZON = 14  # weeks of demand known to the simulation in advance; the OEM shares 12 of them
+SCHEDULE_WEEKS = 12
+SHORTAGE_LOOKAHEAD = 45  # working days
+EXPEDITE_GAP = 5  # working days a line would stand before express transport is paid for
+LEVEL_WEIGHT = 0.04  # of last week's orders in the sales level: they are too lumpy to follow closely
 NCR_SCRAP_SHARE = 0.03  # a work order with more scrap than this gets a nonconformity report
 OPENING_LOT = "OPENING"
 
@@ -51,6 +56,23 @@ class WorkOrder:
     qty: int
 
 
+@dataclass
+class Delivery:
+    """Goods on their way, as far as the company knows: `expected` is what the supplier last said."""
+
+    id: str
+    order: str  # the purchase order; a short delivery's remainder has its own id
+    supplier: str
+    quantities: dict[str, float]
+    factor: float  # price against the part's list price
+    promised: date
+    expected: date
+    arrival: datetime
+    missing: dict[str, float] = field(default_factory=dict)  # will follow, without having been announced
+    missing_days: int = 0
+    expedited: bool = False
+
+
 class World:
     def __init__(
         self, enterprise: Enterprise, seed: int, emit, scenario: Scenario | None = None, handovers: list[Handover] = ()
@@ -64,6 +86,8 @@ class World:
             for name in [
                 "timing",
                 "demand",
+                "levels",
+                "forecast",
                 "enquiries",
                 "reviews",
                 "supply",
@@ -89,16 +113,6 @@ class World:
         for product in enterprise.products:
             for part, qty in product.bom.items():
                 self.daily_use[part] += qty * self.daily_demand[product.id]
-        rules = self.scenario.policy
-        self.part_target = {
-            p: policy.part_target(
-                self.daily_use[p],
-                self.suppliers[self.parts[p].supplier].lead_time_days,
-                rules.purchase_review_days,
-                rules.part_safety_days,
-            )
-            for p in self.parts
-        }
         # Running minutes since each station was last serviced. A new year does not start with a fresh plant.
         self.wear = {
             s.id: self.chance[line.id].uniform(0, s.service_every * 60)
@@ -115,7 +129,8 @@ class World:
         self.output_vat: Counter = Counter()
         self.input_vat: Counter = Counter()
 
-        self.part_stock = {p: float(round(self.part_target[p])) for p in self.parts}
+        self.schedule: list[tuple[date, Counter]] = []  # what the company expects in the weeks ahead
+        self.part_stock = {p: float(round(self.target(p))) for p in self.parts}
         self.finished = {p: self._safety(p) for p in self.products}
         self.on_order = Counter()
         # First in, first out: [lot, quantity, share of it that is defective]. The lot of a part is the purchase
@@ -142,6 +157,12 @@ class World:
             p: sales.market_prices(seed, p, self.scenario.sales.competitor_drift, START) for p in self.products
         }
         self.record: dict[str, deque] = {c: deque(maxlen=20) for c in self.customers}  # recent orders on time
+        self.ahead: deque = deque()  # (monday, the orders that week will bring)
+        self.level = dict.fromkeys(self.products, 1.0)  # demand against the plan, as observed
+        self.recent = Counter()  # ordered last week by all but the OEM
+        self.demand_level = dict.fromkeys(self.products, 0.0)  # how far true demand has drifted
+        self.open_deliveries: dict[str, Delivery] = {}
+        self.freight_due = 0.0
         self.claims_due = 0.0
         self.sales_orders: list[SalesOrder] = []
         self.queue: list[WorkOrder] = []
@@ -192,6 +213,8 @@ class World:
         self.env.process(self.demand())
         self.env.process(self.enquiries())
         self.env.process(self.price_reviews())
+        if self.scenario.policy.expedite or self.scenario.policy.second_source:
+            self.env.process(self.daily(8, self.watch_supply))
         self.env.process(self.daily(5, self.plan_production))
         # Weekly purchasing; 0 is Monday.
         self.env.process(self.daily(9, self.purchase, weekday=0))
@@ -210,35 +233,110 @@ class World:
 
     def demand(self):
         """Each customer orders each of its products once a week; the OEM always on Monday morning."""
-        chance, pattern = self.chance["demand"], self.scenario.demand
         monday = START + timedelta(days=7 - START.weekday())
+        upcoming, month = monday, None
         while True:
-            week = []
-            for customer in self.customers.values():
-                for product, annual in customer.demand.items():
-                    # What the customer buys under contract; the rest of B2B demand has to be quoted for.
-                    share = self.volume[customer.id, product]
-                    if customer.segment == "b2b":
-                        share *= 1 - self.scenario.sales.quoted_share
-                    elif customer.segment == "own":
-                        theirs = self.market[product][monday.year, monday.month]
-                        share *= math.exp(self.scenario.sales.own_price_elasticity * (theirs - 1))
-                    oem = customer.segment == "oem"
-                    step = 100 if oem else 10
-                    factor = chance.uniform(1 - pattern.spread, 1 + pattern.spread) * pattern.season[monday.month - 1]
-                    rush = oem and chance.random() < pattern.rush_probability
-                    if rush:
-                        factor *= 1 + pattern.rush_extra
-                    qty = max(step, round(annual * share / 52 * factor / step) * step)
-                    day = working_day_from(monday + timedelta(days=0 if oem else chance.randrange(5)))
-                    hour = 7 if oem else chance.randrange(8, 16)
-                    lead = pattern.rush_lead_days if rush else customer.lead_time_days
-                    week.append((self.moment(day, hour, stream="demand"), customer.id, product, qty, lead))
-            for moment, customer, product, qty, lead in sorted(week):
+            while len(self.ahead) <= HORIZON:
+                self.ahead.append((upcoming, self._draw_week(upcoming)))
+                upcoming += timedelta(days=7)
+            _, week = self.ahead.popleft()
+            for moment, customer, product, factor, rush, lead in week:
                 yield self.until(moment)
+                party = self.customers[customer]
+                annual, step = party.demand[product], 100 if party.segment == "oem" else 10
+                factor *= self._share(party, product, monday) * (1 + self.scenario.demand.rush_extra if rush else 1)
+                qty = max(step, round(annual * factor / 52 / step) * step)
                 self.take_order(customer, product, qty, lead)
             monday += timedelta(days=7)
             yield self.until(datetime.combine(monday, time()))
+            self._forecast(monday)
+            if monday.month != month:
+                month = monday.month
+                self._publish_forecast(monday)
+
+    def _publish_forecast(self, monday: date) -> None:
+        items = [[product, day, round(qty)] for day, wanted in self.schedule[:SCHEDULE_WEEKS]
+                 for product, qty in sorted(wanted.items())]  # fmt: skip
+        self.later(
+            self.moment(working_day_from(monday), 8, stream="forecast"),
+            lambda: self.emit("forecast issued", self.next_id("FC"), "planning", items=items),
+        )
+
+    def _draw_week(self, monday: date) -> list[tuple]:
+        """The orders of a week, in order of arrival, as factors on the average quantity."""
+        chance, pattern = self.chance["demand"], self.scenario.demand
+        for product in self.products:
+            step = self.chance["levels"].gauss(0, pattern.level_drift)
+            self.demand_level[product] = 0.97 * self.demand_level[product] + step
+        week = []
+        for customer in self.customers.values():
+            for product in customer.demand:
+                oem = customer.segment == "oem"
+                factor = chance.uniform(1 - pattern.spread, 1 + pattern.spread) * pattern.season[monday.month - 1]
+                factor *= max(0.5, 1 + self.demand_level[product])
+                rush = oem and chance.random() < pattern.rush_probability
+                day = working_day_from(monday + timedelta(days=0 if oem else chance.randrange(5)))
+                hour = 7 if oem else chance.randrange(8, 16)
+                lead = pattern.rush_lead_days if rush else customer.lead_time_days
+                week.append((self.moment(day, hour, stream="demand"), customer.id, product, factor, rush, lead))
+        return sorted(week)
+
+    def _share(self, customer, product: str, monday: date) -> float:
+        """How much of its average need a customer orders under contract."""
+        share = self.volume[customer.id, product]
+        if customer.segment == "b2b":
+            share *= 1 - self.scenario.sales.quoted_share
+        elif customer.segment == "own":
+            theirs = self.market[product][monday.year, monday.month]
+            share *= math.exp(self.scenario.sales.own_price_elasticity * (theirs - 1))
+        return share
+
+    def _forecast(self, monday: date) -> None:
+        """What the company expects each week ahead: the OEM's schedule, and its own guess for everyone else.
+
+        The guess is the sales plan and season, corrected by how much was ordered lately. The schedule is what the OEM
+        really means to order, less surprises, blurred the more the further ahead it looks.
+        """
+        chance, pattern = self.chance["forecast"], self.scenario.demand
+        rushes = 1 + pattern.rush_probability * pattern.rush_extra  # urgent orders are not announced
+        usual = Counter()
+        for customer in self.customers.values():
+            if customer.segment != "oem":
+                for product, annual in customer.demand.items():
+                    usual[product] += annual / 52
+        for product, average in usual.items():
+            ratio = self.recent[product] / (average * pattern.season[(monday - timedelta(days=7)).month - 1])
+            self.level[product] += LEVEL_WEIGHT * (ratio - self.level[product])
+        self.recent.clear()
+
+        self.schedule = []
+        for ahead, (day, week) in enumerate(self.ahead, start=1):
+            wanted = Counter()
+            for product, average in usual.items():
+                wanted[product] = average * pattern.season[day.month - 1] * self.level[product]
+            for _, customer, product, factor, _, _ in week:
+                party = self.customers[customer]
+                if party.segment == "oem":
+                    # Beyond its schedule the OEM says nothing: an ordinary week is assumed.
+                    factor = factor if ahead <= SCHEDULE_WEEKS else pattern.season[day.month - 1]
+                    blur = max(0.3, 1 + chance.gauss(0, pattern.forecast_error * math.sqrt(ahead)))
+                    wanted[product] += (
+                        party.demand[product] / 52 * self.volume[customer, product] * factor * rushes * blur
+                    )
+            self.schedule.append((day, wanted))
+
+    def expected_use(self, part: str, working_days: float) -> float:
+        """Average use of a part per working day over the coming days, by what the company expects to sell."""
+        if self.scenario.policy.planning == "average" or not self.schedule:
+            return self.daily_use[part]
+        weeks = max(1.0, working_days / 5)
+        total = 0.0
+        for i in range(math.ceil(weeks)):
+            _, wanted = self.schedule[min(i, len(self.schedule) - 1)]
+            week = sum(qty * self.products[p].bom.get(part, 0) for p, qty in wanted.items())
+            total += week * min(1.0, weeks - i)
+        # Weekly quantities are a 52nd of a year's demand; holidays make a working week a little more than that.
+        return total / weeks * 52 / self.enterprise.company.working_days_per_year
 
     def take_order(
         self, customer: str, product: str, qty: int, lead_days: int, price: float = 0.0, quotation: str = ""
@@ -247,6 +345,8 @@ class World:
         price = price or self.prices[customer, product]
         order = SalesOrder(self.next_id("SO"), customer, product, qty, due, price)
         self.sales_orders.append(order)
+        if self.customers[customer].segment != "oem":
+            self.recent[product] += qty
         data = {"customer": customer, "product": product, "qty": qty, "due": due, "price": price}
         if quotation:
             data["quotation"] = quotation
@@ -486,7 +586,7 @@ class World:
         segments = []
         elsewhere = elsewhere_bad = 0  # units made during handovers
         booked = booked_bad = 0  # of those, reported before the order was complete
-        while remaining > 1e-6:
+        while remaining > 1 / 60:  # less than a second of work is none
             handover = self._handover(line.id)
             if handover and handover.start <= self.now:
                 yield self.until(handover.end)
@@ -497,7 +597,7 @@ class World:
                     remaining -= taken * per_unit
                     elsewhere += taken
                     elsewhere_bad += bad
-                    if remaining > 1e-6:
+                    if remaining > 1 / 60:
                         # The order goes on. What has been made so far is in stock and can be shipped.
                         self._receive(work, taken, bad)
                         booked += taken
@@ -674,31 +774,74 @@ class World:
         needed: dict[str, dict[str, int]] = {}
         for part in self.parts.values():
             qty = policy.purchase_quantity(
-                self.part_target[part.id], self.part_stock[part.id], self.on_order[part.id], reserved[part.id]
+                self.target(part.id), self.part_stock[part.id], self.on_order[part.id], reserved[part.id]
             )
             if qty:
                 needed.setdefault(part.supplier, {})[part.id] = qty
         for supplier_id, quantities in needed.items():
             self.order_parts(supplier_id, quantities)
 
-    def order_parts(self, supplier_id: str, quantities: dict[str, int]) -> None:
-        supplier = self.suppliers[supplier_id]
+    def target(self, part: str) -> float:
+        """The stock and open orders of a part that purchasing aims for."""
+        rules = self.scenario.policy
+        lead = self.suppliers[self.parts[part].supplier].lead_time_days
+        use = self.expected_use(part, lead * 5 / 7 + rules.purchase_review_days)
+        return policy.part_target(use, lead, rules.purchase_review_days, rules.part_safety_days)
+
+    def order_parts(self, supplier_id: str, quantities: dict[str, int], factor: float = 1.0) -> None:
+        supplier, rules, chance = self.suppliers[supplier_id], self.scenario.supply, self.chance["supply"]
         case = self.next_id("PO")
         self.on_order.update(quantities)
-        self.emit("purchase order sent", case, "procurement", supplier=supplier_id, quantities=quantities)
-        promised = self.now.date() + timedelta(days=supplier.lead_time_days)
-        arrival = working_day_from(self._arrival(supplier, promised))
-        value = sum(qty * self.parts[part].price for part, qty in quantities.items())
-        payable = value * (1 + DOMESTIC_VAT if supplier.country == "PL" else 1)
+        data = {"supplier": supplier_id, "quantities": quantities}
+        if factor != 1:
+            premium = sum(qty * self.parts[part].price for part, qty in quantities.items()) * (factor - 1)
+            self.profit[self.now.year, self.now.month] -= premium
+            data |= {"price_factor": factor, "premium": round(premium, 2)}
+        self.emit("purchase order sent", case, "procurement", **data)
+        due = self.now.date() + timedelta(days=supplier.lead_time_days)
+        promised, arrival = working_day_from(due), working_day_from(self._arrival(supplier, due))
+        missing, days = {}, 0
+        if chance.random() < rules.short_deliveries:
+            share = chance.uniform(*rules.short_share)
+            missing = {p: round(q * share) for p, q in quantities.items() if round(q * share)}
+            days = chance.randint(*rules.short_days)
+        sent = {p: q - missing.get(p, 0) for p, q in quantities.items()}
+        delivery = Delivery(case, case, supplier_id, sent, factor, promised, promised,
+                            self.moment(arrival, 7, 180), missing, days)  # fmt: skip
+        self.expect(delivery)
+        if arrival > promised:
+            # Suppliers say they will be late shortly before the goods were due, and at once when they have stopped.
+            told = working_day_from(promised - timedelta(days=10))
+            for outage in self.scenario.supply.outages:
+                if outage.supplier == supplier_id and arrival > outage.end:
+                    told = min(told, working_day_from(outage.start))
+            told = max(told, working_day_from(self.now.date() + timedelta(days=1)))
+            self.later(self.moment(told, 10), lambda: self.delayed(delivery, arrival))
 
-        def receive():
-            arrived = self.now
-            late = max(0, (arrived.date() - working_day_from(promised)).days)
-            # Unloaded and inspected before it counts as stock.
-            self.later(
-                arrived + timedelta(minutes=self.chance["timing"].randrange(60, 240)),
-                lambda: inspect(arrived, late),
-            )
+    def delayed(self, delivery: Delivery, day: date) -> None:
+        if delivery.id in self.open_deliveries and not delivery.expedited:
+            delivery.expected = day
+            self.emit("delivery delayed", delivery.id, "procurement", supplier=delivery.supplier, expected=day)
+
+    def expect(self, delivery: Delivery) -> None:
+        """Have the goods arrive; a delivery moved since is left to the later call."""
+        self.open_deliveries[delivery.id] = delivery
+        moment = delivery.arrival
+
+        def arrive():
+            if delivery.arrival == moment:
+                del self.open_deliveries[delivery.id]
+                self.receive_delivery(delivery)
+
+        self.later(moment, arrive)
+
+    def receive_delivery(self, delivery: Delivery) -> None:
+        case, supplier_id, quantities = delivery.id, delivery.supplier, delivery.quantities
+        supplier = self.suppliers[supplier_id]
+        arrived = self.now
+        late = max(0, (arrived.date() - delivery.promised).days)
+        value = sum(qty * self.parts[part].price * delivery.factor for part, qty in quantities.items())
+        payable = value * (1 + DOMESTIC_VAT if supplier.country == "PL" else 1)
 
         def inspect(arrived: datetime, late: int):
             nonlocal value, payable
@@ -720,11 +863,19 @@ class World:
                 self.on_order[part] -= qty
                 self.part_stock[part] += accepted
                 self.part_lots[part].append([case, accepted, share])
-            refused = sum(qty * self.parts[part].price for part, qty in rejected.items())
+            refused = sum(qty * self.parts[part].price * delivery.factor for part, qty in rejected.items())
             payable *= (value - refused) / value
             value -= refused
-            self.emit("goods received", case, "logistics", supplier=supplier_id, days_late=late, arrived=arrived,
-                      rejected=rejected)  # fmt: skip
+            data = {"supplier": supplier_id, "days_late": late, "arrived": arrived, "rejected": rejected}
+            if delivery.order != case:
+                data["order"] = delivery.order
+            if delivery.order != case or delivery.missing:
+                data |= {"delivered": quantities, "more": bool(delivery.missing)}
+            self.emit("goods received", case, "logistics", **data)
+            if delivery.missing:
+                day = working_day_from(self.now.date() + timedelta(days=delivery.missing_days))
+                self.expect(Delivery(f"{case}-B", case, supplier_id, delivery.missing, delivery.factor,
+                                     delivery.promised, day, self.moment(day, 7, 180)))  # fmt: skip
             for part, qty in rejected.items():
                 self.nonconformity("incoming inspection", case, part, qty, [], supplier_id, supplier=supplier.name)
             # The invoice travels with the goods: ERPNext wants one exchange rate for receipt and invoice.
@@ -739,7 +890,67 @@ class World:
                 lambda: self.emit("supplier paid", case, "finance", supplier=supplier_id, amount=payable),
             )
 
-        self.later(self.moment(arrival, 7, 180), receive)
+        # Unloaded and inspected before it counts as stock.
+        self.later(
+            arrived + timedelta(minutes=self.chance["timing"].randrange(60, 240)), lambda: inspect(arrived, late)
+        )
+
+    def watch_supply(self) -> None:
+        """Every morning: which part would run out before the next delivery of it, and what to do about it."""
+        rules, today = self.scenario.policy, self.now.date()
+        reserved = Counter()
+        for work in self.queue:
+            for part, per_unit in self.products[work.product].bom.items():
+                reserved[part] += per_unit * work.qty
+        for part in self.parts.values():
+            use = self.expected_use(part.id, 20)
+            coming = sorted(
+                (max(1, _working_days_between(today, d.expected)), d.quantities[part.id], d.id)
+                for d in self.open_deliveries.values()
+                if d.quantities.get(part.id)
+            )
+            stock = self.part_stock[part.id] - reserved[part.id]
+            out = next(
+                (n for n in range(1, SHORTAGE_LOOKAHEAD + 1)
+                 if stock - use * n + sum(q for day, q, _ in coming if day <= n) < 0),
+                None,
+            )  # fmt: skip
+            if not use or out is None:
+                continue
+            later = [(day, self.open_deliveries[key]) for day, _, key in coming if day >= out]
+            if rules.expedite and any(self.expedite(d) for day, d in later if day - out >= EXPEDITE_GAP):
+                continue
+            if rules.second_source and part.second:
+                self.buy_elsewhere(part, use, out, later[0][0] if later else None)
+
+    def expedite(self, delivery: Delivery) -> bool:
+        """Pay for faster transport, if that brings the goods at least two days sooner."""
+        supplier, today = self.suppliers[delivery.supplier], self.now.date()
+        day = working_day_from(max(delivery.expected - timedelta(days=supplier.express_saves_days),
+                                   today + timedelta(days=3)))  # fmt: skip
+        # A supplier that is not delivering at all cannot be hurried.
+        stopped = any(o.supplier == supplier.id and o.start <= day <= o.end for o in self.scenario.supply.outages)
+        if delivery.expedited or stopped or (delivery.expected - day).days < 2:
+            return False
+        cost = supplier.express_premium * sum(
+            qty * self.parts[part].price * delivery.factor for part, qty in delivery.quantities.items()
+        )
+        self.freight_due += cost
+        delivery.expedited, delivery.expected, delivery.arrival = True, day, self.moment(day, 7, 180)
+        self.expect(delivery)
+        self.emit("delivery expedited", delivery.id, "procurement", supplier=supplier.id, expected=day,
+                  cost=round(cost, 2))  # fmt: skip
+        return True
+
+    def buy_elsewhere(self, part, use: float, out: int, next_due: int | None) -> None:
+        """Bridge the gap with the second supplier, once it is close enough that ordering cannot wait."""
+        supplier = self.suppliers[part.second.supplier]
+        lead = round(supplier.lead_time_days * 5 / 7)
+        if out > lead + 5 or (next_due is not None and next_due <= max(out, lead) + 2):
+            return
+        gap = min(20, (next_due or out + 20) - max(out, lead) + 5)
+        qty = math.ceil(use * gap / policy.PURCHASE_LOT) * policy.PURCHASE_LOT
+        self.order_parts(supplier.id, {part.id: qty}, part.second.price_factor)
 
     def _arrival(self, supplier, promised: date) -> date:
         """When the goods really come: late as often as the supplier is, and not during an outage."""
@@ -862,14 +1073,18 @@ class World:
             }
             # Depreciation is part of "other" and is treated as paid like the rest.
             costs = {"departments": departments, "other": other, "penalties": round(self.penalties_due, 2),
-                     "claims": round(self.claims_due, 2)}  # fmt: skip
-            self.penalties_due = self.claims_due = 0.0
+                     "claims": round(self.claims_due, 2), "freight": round(self.freight_due, 2)}  # fmt: skip
+            self.penalties_due = self.claims_due = self.freight_due = 0.0
             employed = sum(d["gross"] + d["employer"] for d in departments.values())
-            self.profit[year, month] -= employed + other + costs["penalties"] + costs["claims"]
+            self.profit[year, month] -= employed + other + costs["penalties"] + costs["claims"] + costs["freight"]
             self.emit("monthly costs booked", case, "finance", costs=costs, stock_eur=self.stock_value())
             owed = {key: sum(d[key] for d in departments.values()) for key in ("net", "zus", "pit")}
             for activity, day, amount in [
-                ("salaries and overheads paid", 10, owed["net"] + other + costs["penalties"] + costs["claims"]),
+                (
+                    "salaries and overheads paid",
+                    10,
+                    owed["net"] + other + costs["penalties"] + costs["claims"] + costs["freight"],
+                ),
                 ("social insurance paid", 15, owed["zus"]),
                 ("payroll tax paid", 20, owed["pit"]),
             ]:
@@ -881,6 +1096,10 @@ def _working_days_after(day: date, count: int) -> date:
     for _ in range(count):
         day = working_day_from(day + timedelta(days=1))
     return day
+
+
+def _working_days_between(first: date, last: date) -> int:
+    return sum(is_working_day(first + timedelta(days=i)) for i in range(1, (last - first).days + 1))
 
 
 def _take(lots: deque, qty: float) -> list[tuple[str, float, float]]:

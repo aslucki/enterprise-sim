@@ -128,7 +128,7 @@ class Booker:
                 name = books.downtime(data["station"], data["since"], at, planned, case)
 
             # Shop-floor happenings an ERP has no document for; they live in the event log.
-            case "line broke down" | "line waited for parts" | "maintenance started":
+            case "line broke down" | "line waited for parts" | "maintenance started" | "line handed back":
                 return []
             case _:
                 raise ValueError(f"no booking for {event.activity!r}")

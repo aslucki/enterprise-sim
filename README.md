@@ -63,7 +63,8 @@ Line L2 also runs as a physical simulation with its own PLC program and OPC UA: 
 
 ## Manufacturing execution
 
-ERPNext's open work orders for L2 go to OpenMES, a separate MES: see [docs/mes.md](docs/mes.md).
+ERPNext's open work orders for L2 go to OpenMES, a separate MES, and `uv run opslab line L2 --live` makes them on the
+3D line, with quantities appearing in both as it runs: see [docs/mes.md](docs/mes.md).
 
 ## Layout
 

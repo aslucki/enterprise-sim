@@ -50,5 +50,8 @@ class Mes:
     def create(self, path: str, values: dict) -> dict:
         return self._request("POST", f"/api/v1/{path}", json=values, headers=self.admin)["data"]
 
+    def post(self, path: str, values: dict) -> dict:
+        return self._request("POST", f"/api/v1/{path}", json=values, headers=self.admin)
+
     def erp_import(self, what: str, body: dict) -> dict:
         return self._request("POST", f"/api/v1/erp/{what}/import", json=body, headers=self.key)

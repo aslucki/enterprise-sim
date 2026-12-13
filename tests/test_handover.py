@@ -1,7 +1,9 @@
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 
+from opslab.erp import book
 from opslab.profile import load
 from opslab.sim import handover
 from opslab.sim.handover import Handover
@@ -69,3 +71,10 @@ def test_a_run_can_end_within_a_day():
     World(load(), seed=1, emit=events.append).run(LAST, stop=datetime(2026, 2, 27, 9))
 
     assert max(e.time for e in events) < datetime(2026, 2, 27, 9)
+
+
+def test_erpnext_knows_what_to_do_with_every_event_of_a_handover():
+    booker = Path(book.__file__).read_text()
+    events = run([Handover("L2", datetime(2026, 2, 10, 10), datetime(2026, 2, 10, 12), good=90, bad=4)])
+
+    assert not {e.activity for e in events if f'"{e.activity}"' not in booker}

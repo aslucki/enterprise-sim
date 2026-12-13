@@ -88,7 +88,7 @@ record. The same seed gives every scenario the same customers, so differences co
 
 A line can be run elsewhere for a while, such as in [3D](factory.md). For that time the simulation makes nothing on it
 and takes the reported good and bad units for the order that was on the line; the rest of the company carries on. The
-order is booked when all of it has been made, by whomever. Handovers are kept with the run's log, because replaying
+reported part is received into stock at once, and the rest when the order is complete. Handovers are kept with the run's log, because replaying
 the history needs them.
 
 ## Keeping it running

@@ -1,0 +1,42 @@
+"""Bring the booked company up to now: replay its history and book what has happened since."""
+
+import json
+from collections import Counter
+from datetime import date, datetime
+
+import httpx
+
+from opslab import rates
+from opslab.erp.actions import Books
+from opslab.erp.book import Booker
+from opslab.erp.client import Client
+from opslab.erp.load import Loader
+from opslab.profile import load
+from opslab.sim.run import RUNS, read_log, simulate
+from opslab.sim.scenario import load_scenario
+
+FOLDER = RUNS / "erp"
+
+
+def advance(log=print) -> tuple[Counter, date]:
+    """What was booked, by activity, and up to which day."""
+    if not (FOLDER / "events.jsonl").exists():
+        raise RuntimeError("nothing to continue: run `opslab simulate` first")
+    settings = json.loads((FOLDER / "run.json").read_text())
+    enterprise, client = load(), Client()
+    try:
+        # From the last stored publication on, so that the request is never for an empty period.
+        rates.fetch(max(rates.load(rates.PATH)), date.today(), rates.LOCAL)
+    except httpx.HTTPError as error:
+        log(f"note: could not fetch new exchange rates ({error})")
+    Loader(client, enterprise, log=lambda _: None).exchange_rates()
+    books = Books(client, enterprise)
+    if not books.has_postings():
+        raise RuntimeError("ERPNext is empty: run `opslab simulate` first")
+    already = len(read_log(FOLDER / "events.jsonl"))
+    until = min(date.today(), rates.last_covered(rates.load()))
+    stop = datetime.now() if until == date.today() else None
+    scenario = load_scenario(settings["scenario"])
+    run = simulate(enterprise, until, settings["seed"], scenario, book=Booker(books), log=lambda _: None,
+                   resume=True, stop=stop)  # fmt: skip
+    return Counter(event.activity for event in run.events[already:]), until

@@ -1,14 +1,13 @@
 import argparse
-import json
 import subprocess
 import sys
-from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
 
 import httpx
 
-from opslab import economics, factory, measure, opcua, rates
+from opslab import economics, factory, measure, opcua, rates, session
+from opslab.advance import advance
 from opslab.erp.actions import Books
 from opslab.erp.book import Booker
 from opslab.erp.client import Client, ErpError
@@ -16,7 +15,7 @@ from opslab.erp.load import Loader
 from opslab.mes import sync
 from opslab.mes.client import Mes, MesError
 from opslab.profile import DEFAULT_PATH, load
-from opslab.sim.run import RUNS, compare, read_log, report, simulate
+from opslab.sim.run import compare, report, simulate
 from opslab.sim.scenario import load_scenario
 
 
@@ -78,26 +77,8 @@ def run_simulation(args) -> None:
     print(f"\nEvent log: {run.log}")
 
 
-def advance() -> None:
-    folder = RUNS / "erp"
-    if not (folder / "events.jsonl").exists():
-        raise RuntimeError("nothing to continue: run `opslab simulate` first")
-    settings = json.loads((folder / "run.json").read_text())
-    enterprise, client = load(), Client()
-    try:
-        # From the last stored publication on, so that the request is never for an empty period.
-        rates.fetch(max(rates.load(rates.PATH)), date.today(), rates.LOCAL)
-    except httpx.HTTPError as error:
-        print(f"note: could not fetch new exchange rates ({error})")
-    Loader(client, enterprise, log=lambda _: None).exchange_rates()
-    books = Books(client, enterprise)
-    if not books.has_postings():
-        raise RuntimeError("ERPNext is empty: run `opslab simulate` first")
-    already = len(read_log(folder / "events.jsonl"))
-    scenario = load_scenario(settings["scenario"])
-    until = last_day(None)
-    run = simulate(enterprise, until, settings["seed"], scenario, book=Booker(books), resume=True, stop=moment(until))
-    new = Counter(event.activity for event in run.events[already:])
+def catch_up() -> None:
+    new, until = advance()
     print(f"booked {sum(new.values())} new events up to {until}")
     for activity, count in sorted(new.items()):
         print(f"  {count:5}  {activity}")
@@ -143,6 +124,8 @@ def main() -> None:
     command.add_argument("line", help="a line id from production.yaml, e.g. L2")
     command = commands.add_parser("line", help="open a line in 3D and show its signals, until the window is closed")
     command.add_argument("line", nargs="?", default="L2")
+    command.add_argument("--live", action="store_true", help="count what it makes in OpenMES and ERPNext")
+    command.add_argument("--every", type=float, default=2, help="with --live: minutes between reports")
     command = commands.add_parser("measure", help="run a 3D line without graphics and count output and losses")
     command.add_argument("line", nargs="?", default="L2")
     command.add_argument("--hours", type=float, default=24, help="simulated hours (24 take some minutes)")
@@ -167,6 +150,11 @@ def main() -> None:
         try:
             print(f"written to {factory.build(load(), args.line)}")
         except ValueError as error:
+            sys.exit(f"error: {error}")
+    elif args.command == "line" and args.live:
+        try:
+            session.run(args.line, args.every)
+        except (ErpError, MesError, RuntimeError, ValueError, httpx.TransportError) as error:
             sys.exit(f"error: {error}")
     elif args.command == "line":
         try:
@@ -206,7 +194,7 @@ def main() -> None:
     else:
         try:
             if args.command == "advance":
-                advance()
+                catch_up()
             elif args.command == "load-erp":
                 Loader(Client(), load()).run()
             else:

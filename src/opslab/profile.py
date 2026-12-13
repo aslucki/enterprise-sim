@@ -9,6 +9,30 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 DEFAULT_PATH = Path(__file__).resolve().parents[2] / "enterprise"
 
 Segment = Literal["oem", "b2b", "own"]
+RootType = Literal["Asset", "Liability", "Equity", "Income", "Expense"]
+
+# Account types that only make sense under some root types.
+ROOTS_BY_ACCOUNT_TYPE: dict[str, set[RootType]] = {
+    "Accumulated Depreciation": {"Asset"},
+    "Asset Received But Not Billed": {"Liability"},
+    "Bank": {"Asset"},
+    "Capital Work in Progress": {"Asset"},
+    "Cash": {"Asset"},
+    "Cost of Goods Sold": {"Expense"},
+    "Depreciation": {"Expense"},
+    "Equity": {"Equity"},
+    "Expenses Included In Valuation": {"Expense"},
+    "Fixed Asset": {"Asset"},
+    "Income Account": {"Income"},
+    "Payable": {"Liability"},
+    "Receivable": {"Asset"},
+    "Round Off": {"Expense"},
+    "Stock": {"Asset"},
+    "Stock Adjustment": {"Expense"},
+    "Stock Received But Not Billed": {"Liability"},
+    "Tax": {"Asset", "Liability"},
+    "Temporary": {"Asset"},
+}
 
 
 class Record(BaseModel):
@@ -84,6 +108,21 @@ class Customer(Record):
     demand: dict[str, int]
 
 
+class Account(Record):
+    number: str = Field(pattern=r"^[0-8]\d\d$")
+    name: str
+    english: str
+    root: RootType
+    type: str | None = None
+    currency: str | None = None
+
+    @model_validator(mode="after")
+    def type_fits_root(self):
+        if self.type and self.root not in ROOTS_BY_ACCOUNT_TYPE.get(self.type, set()):
+            raise ValueError(f"account {self.number}: type {self.type!r} is not valid under {self.root}")
+        return self
+
+
 def _index(records: list, kind: str) -> dict:
     by_id = {r.id: r for r in records}
     if len(by_id) != len(records):
@@ -99,6 +138,8 @@ class Enterprise(Record):
     suppliers: list[Supplier]
     parts: list[Part]
     customers: list[Customer]
+    accounts: list[Account]
+    account_defaults: dict[str, str]
 
     @model_validator(mode="after")
     def references_resolve(self):
@@ -120,6 +161,13 @@ class Enterprise(Record):
         for customer in self.customers:
             if unknown := customer.demand.keys() - products.keys():
                 raise ValueError(f"customer {customer.id}: unknown products {sorted(unknown)}")
+        numbers = {a.number for a in self.accounts}
+        if len(numbers) != len(self.accounts):
+            raise ValueError("duplicate account number")
+        if len({a.name for a in self.accounts}) != len(self.accounts):
+            raise ValueError("duplicate account name")
+        if unknown := set(self.account_defaults.values()) - numbers:
+            raise ValueError(f"account defaults: unknown accounts {sorted(unknown)}")
         return self
 
 

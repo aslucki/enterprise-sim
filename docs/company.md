@@ -50,6 +50,10 @@ currency invoice is converted at the NBP average rate (table A) of the last busi
 or before the issue date if the invoice is issued earlier. There is no fixed rate, so exchange differences
 arise between invoicing and payment.
 
+The [chart of accounts](../enterprise/chart_of_accounts.yaml) follows the Polish zespoły 0 to 8 and contains only
+what the company posts. Costs are collected by nature (zespół 4), with departments and lines as cost centres
+instead of zespół 5.
+
 KSeF e-invoicing, which a real Polish company of this size has to use, is not simulated.
 
 ## Built-in tensions

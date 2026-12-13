@@ -34,7 +34,7 @@ data; adding `-v` deletes the data.
 
 | Path | Content |
 |---|---|
-| [enterprise/](enterprise/) | Master data: organization, lines, products, parts, suppliers, customers |
+| [enterprise/](enterprise/) | Master data: organization, lines, products, parts, suppliers, customers, chart of accounts |
 | [docs/company.md](docs/company.md) | The company and the operating tensions built into it |
 | [docs/processes.md](docs/processes.md) | Core business processes, ownership and measures |
 | [infra/erpnext/](infra/erpnext/) | Local ERPNext |

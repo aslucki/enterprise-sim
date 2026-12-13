@@ -43,6 +43,15 @@ Four assembly lines. Most components are bought in; the plant winds, assembles a
 | L3 Latch and solenoid | TLA, SOL | 2 |
 | L4 Linear actuator | LAC, HD-LA | 2 |
 
+## Accounting
+
+The company follows Polish rules and keeps its books in PLN, while most prices are agreed in EUR. A foreign
+currency invoice is converted at the NBP average rate (table A) of the last business day before the tax point,
+or before the issue date if the invoice is issued earlier. There is no fixed rate, so exchange differences
+arise between invoicing and payment.
+
+KSeF e-invoicing, which a real Polish company of this size has to use, is not simulated.
+
 ## Built-in tensions
 
 These are deliberate, so that operational problems can arise from the model instead of being scripted.

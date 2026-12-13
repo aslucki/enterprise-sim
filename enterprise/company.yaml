@@ -1,6 +1,7 @@
 # The company is simulated: its customers, suppliers, products and figures are invented and describe no real business.
 name: Herschel Drive Systems
 country: PL
+# Prices and targets are in this currency. The books are kept in PLN.
 currency: EUR
 working_days_per_year: 250
 hours_per_shift: 7.5

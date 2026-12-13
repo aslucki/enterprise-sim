@@ -40,6 +40,7 @@ A file in [scenarios/](../scenarios/) says what goes wrong and which rules the c
 | `baseline` (default) | A normal year: see below |
 | `motor-crisis` | Baseline, plus the only motor supplier delivers nothing in September and October |
 | `motor-crisis-buffered` | The same crisis with six weeks of safety stock for parts instead of two |
+| `l2-no-jams` | Baseline, with the gear motor line free of uneven times and jams: what they cost over a year |
 
 Disruptions available: late supplier deliveries (as often as each supplier's `on_time` figure says), supplier
 outages, line breakdowns with a few long repairs, scrap, defective supplier lots, customer complaints, seasonal demand and urgent OEM
@@ -58,9 +59,16 @@ its part lots, so a complaint can be traced back to a delivery.
 Each line is a row of stations, listed in [production.yaml](../enterprise/production.yaml); the line stops when one
 of them does. A station's chance of breaking down grows with the running hours since its last service, so postponing
 maintenance (`service_interval_factor` above 1) saves planned stops and costs unplanned ones. Stations are not yet
-simulated unit by unit: no cycle times of their own and no buffers between them.
+simulated unit by unit: no cycle times of their own and no buffers between them. L2's are in the 3D line.
 
 A new scenario is a few lines of YAML, optionally starting from another with `extends`.
+
+## Speed losses from the 3D line
+
+A line runs below its ideal rate for more reasons than breakdowns, maintenance and scrap, which are simulated here.
+For lines without a 3D model that remainder is derived from the planned OEE. For L2 it comes from the
+[3D run](factory.md): `uv run opslab measure L2 --save` stores the share of its steady output that the line still makes
+with uneven process times and jams, and the baseline scenario uses it. Changeovers are then not counted for that line.
 
 ## Measures
 

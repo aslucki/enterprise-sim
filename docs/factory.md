@@ -61,11 +61,12 @@ uv run opslab measure L2 --hours 24
 
 runs the line headless twice, with its variation and without, and prints units made, how much output the variation
 costs, and for each station the share of time it was working, blocked by the next one, waiting for a unit and jammed.
-It takes some minutes.
+It takes some minutes. With `--save` the result goes to `factory/l2/measurement.json`, which the
+[yearly simulation](simulation.md) uses for L2's speed.
 
 ## What it does not show yet
 
 - The times, spreads and jam rates are invented; only their effect on each other is simulated.
 - Breakdowns and maintenance are not in the 3D line; they stay statistical in the [yearly simulation](simulation.md).
-- Parts do not run out, and results do not yet flow into the yearly simulation.
+- Parts do not run out.
 - 3% of units are bad, far more than on the real line, so that rejects appear in a short run.

@@ -2,7 +2,7 @@ import json
 import re
 
 from opslab.factory import FACTORY, scene
-from opslab.measure import summarise
+from opslab.measure import figures, stored, summarise
 from opslab.profile import load
 
 
@@ -35,3 +35,10 @@ def test_a_measurement_splits_the_time_by_state_and_counts_jams():
     assert (result.good, result.bad) == (7, 0)
     assert result.stations[0].shares == [0.1, 0.3, 0.5, 0, 0.1]
     assert result.stations[0].jams == 1
+
+
+def test_the_stored_measurement_is_of_the_line_as_defined():
+    """After changing station figures, run `uv run opslab measure L2 --save`."""
+    measurement = json.loads((FACTORY / "l2" / "measurement.json").read_text())
+    assert measurement["figures"] == figures(line())
+    assert 0 < stored()["L2"] <= 1

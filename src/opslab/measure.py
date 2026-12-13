@@ -84,6 +84,29 @@ def compare(line: Line, hours: float, seed: int) -> tuple[Measurement, Measureme
         return varied.result(), steady.result()
 
 
+def performance(varied: Measurement, steady: Measurement) -> float:
+    """The share of its steady output that the line still makes with uneven times and jams."""
+    return (varied.good + varied.bad) / (steady.good + steady.bad)
+
+
+def figures(line: Line) -> list[list[float]]:
+    """What a measurement depends on in production.yaml, to notice when it is out of date."""
+    return [[s.process_seconds, s.process_spread, s.jam_share, s.jam_seconds] for s in line.stations]
+
+
+def save(line: Line, varied: Measurement, steady: Measurement, seed: int, folder: Path = factory.FACTORY) -> Path:
+    path = folder / line.id.lower() / "measurement.json"
+    result = {"line": line.id, "performance": round(performance(varied, steady), 4), "hours": varied.hours}
+    path.write_text(json.dumps(result | {"seed": seed, "figures": figures(line)}) + "\n")
+    return path
+
+
+def stored(folder: Path = factory.FACTORY) -> dict[str, float]:
+    """Measured performance by line id, for the lines that have been measured."""
+    results = [json.loads(path.read_text()) for path in sorted(folder.glob("*/measurement.json"))]
+    return {result["line"]: result["performance"] for result in results}
+
+
 def report(varied: Measurement, steady: Measurement) -> str:
     units, ideal = varied.good + varied.bad, steady.good + steady.bad
     out = [
@@ -95,7 +118,7 @@ def report(varied: Measurement, steady: Measurement) -> str:
         f"{'bad':28}{varied.bad:>16,}{steady.bad:>10,}",
         f"{'units per hour':28}{units / varied.hours:>16.1f}{ideal / steady.hours:>10.1f}",
         "",
-        f"Lost to uneven times and jams: {1 - units / ideal:.1%} of output",
+        f"Lost to uneven times and jams: {1 - performance(varied, steady):.1%} of output",
         "",
         f"{'Station, share of the time':28}{'working':>9}{'blocked':>9}{'waiting':>9}{'jammed':>8}{'jams':>6}",
     ]

@@ -8,7 +8,7 @@ from datetime import date, datetime, time, timedelta
 
 import simpy
 
-from opslab import economics, rates
+from opslab import economics, measure, rates
 from opslab.profile import Enterprise, Line, Station
 from opslab.sim import policy
 from opslab.sim.calendar import is_working_day, months, schedule, working_day_from
@@ -90,6 +90,8 @@ class World:
             for line in enterprise.lines
             for s in line.stations
         }
+        production = self.scenario.production
+        self.performance = (measure.stored() if production.use_measurements else {}) | production.performance
         self.penalties_due = 0.0
         # Domestic VAT by month of invoice. Reverse-charged VAT on imports cancels itself out and never costs cash.
         # Estimated taxable profit by month, EUR; ERPNext computes the tax itself from its own ledger.
@@ -293,7 +295,13 @@ class World:
         return station.failure_share / (between * 60) * (0.5 + self.wear[station.id] / (station.service_every * 60))
 
     def _speed(self, line: Line) -> float:
-        """OEE is meant to include breakdowns and scrap. Those are simulated here, so take them out of the rate."""
+        """The share of the ideal rate the line runs at while it runs.
+
+        For a measured line this is what the 3D run lost to uneven times and jams. Otherwise it is what remains of the
+        planned OEE: that is meant to include breakdowns and scrap, which are simulated here, so they are taken out.
+        """
+        if line.id in self.performance:
+            return self.performance[line.id]
         p = self.scenario.production
         available = 1.0
         if p.hours_between_breakdowns:

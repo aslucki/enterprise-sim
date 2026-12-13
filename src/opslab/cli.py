@@ -120,6 +120,7 @@ def main() -> None:
     command.add_argument("line", nargs="?", default="L2")
     command.add_argument("--hours", type=float, default=24, help="simulated hours (24 take some minutes)")
     command.add_argument("--seed", type=int, default=1, help="the same seed gives the same run")
+    command.add_argument("--save", action="store_true", help="use the result in the yearly simulation")
     command = commands.add_parser("watch", help="show the variables of an OPC UA server, such as the 3D line")
     command.add_argument("--url", default=opcua.DEFAULT_URL)
     command.add_argument("--once", action="store_true", help="read once instead of refreshing")
@@ -149,7 +150,10 @@ def main() -> None:
     elif args.command == "measure":
         try:
             line = factory.line_in_3d(load(), args.line)
-            print(measure.report(*measure.compare(line, args.hours, args.seed)))
+            results = measure.compare(line, args.hours, args.seed)
+            print(measure.report(*results))
+            if args.save:
+                print(f"\nsaved to {measure.save(line, *results, args.seed)}")
         except (ValueError, RuntimeError, OSError) as error:
             sys.exit(f"error: {error}")
     elif args.command == "watch":

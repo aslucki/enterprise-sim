@@ -1,0 +1,4 @@
+# The baseline year if the gear motor line ran with no uneven times and no jams: what they cost over a year.
+extends: baseline
+production:
+  performance: {L2: 1.0}

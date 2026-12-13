@@ -17,6 +17,7 @@ production:
   major_repair_probability: 0.06
   major_repair_hours: 20
   scrap_rate: 0.01
+  use_measurements: true      # lines measured in 3D run as fast as measured (opslab measure --save)
 
 quality:
   defective_lot_probability: 0.02

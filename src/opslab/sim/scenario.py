@@ -37,6 +37,8 @@ class Production(Record):
     major_repair_probability: float = 0
     major_repair_hours: float = 20
     scrap_rate: float = 0  # units the line itself gets wrong
+    use_measurements: bool = False  # take speed losses of measured lines from factory/<line>/measurement.json
+    performance: dict[str, float] = {}  # by line, in place of the measured or assumed speed losses
 
 
 class Quality(Record):

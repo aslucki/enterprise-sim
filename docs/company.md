@@ -1,7 +1,8 @@
-# Veltrona Drive Systems
+# Herschel Drive Systems
 
-A fictional manufacturer of actuators and small drives with one plant in Poland, about 250 employees and
-about €40 million annual revenue. The numbers live in [enterprise/](../enterprise/); run `uv run opslab summary`
+A simulated manufacturer of actuators and small drives with one plant in Poland, about 250 employees and
+about €40 million annual revenue. Customers, suppliers, products and figures are invented for the
+simulation and describe no real business. The numbers live in [enterprise/](../enterprise/); run `uv run opslab summary`
 for the figures they imply.
 
 ## Business
@@ -38,9 +39,9 @@ Four assembly lines. Most components are bought in; the plant winds, assembles a
 | Line | Products | Shifts |
 |---|---|---|
 | L1 HVAC actuator | HFA | 3 |
-| L2 Gear motor | SAM, GMU, VL-GM | 3 |
+| L2 Gear motor | SAM, GMU, HD-GM | 3 |
 | L3 Latch and solenoid | TLA, SOL | 2 |
-| L4 Linear actuator | LAC, VL-LA | 2 |
+| L4 Linear actuator | LAC, HD-LA | 2 |
 
 ## Built-in tensions
 

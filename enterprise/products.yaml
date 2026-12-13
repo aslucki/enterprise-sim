@@ -36,14 +36,14 @@ products:
     line: L2
     cycle_time: 18
     bom: {motor-micro: 1, gears-steel: 1, housing-diecast: 1, bearing-set: 1, harness: 1}
-  - id: VL-LA
-    name: Veltrona compact linear actuator
+  - id: HD-LA
+    name: Herschel compact linear actuator
     price: 95.00
     line: L4
     cycle_time: 100
     bom: {motor-drive: 1, lead-screw: 1, tube-aluminium: 1, gears-steel: 1, microswitch: 2, pcb-control: 1, harness: 1, retail-pack: 1}
-  - id: VL-GM
-    name: Veltrona gear motor
+  - id: HD-GM
+    name: Herschel gear motor
     price: 32.00
     line: L2
     cycle_time: 24

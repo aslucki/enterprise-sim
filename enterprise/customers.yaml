@@ -48,18 +48,18 @@ customers:
     ordering: stock
     lead_time_days: 3
     payment_days: 30
-    demand: {VL-LA: 22_000, VL-GM: 40_000}
+    demand: {HD-LA: 22_000, HD-GM: 40_000}
   - id: C08
     name: Makers Supply (distributor)
     segment: own
     ordering: stock
     lead_time_days: 3
     payment_days: 30
-    demand: {VL-LA: 13_000, VL-GM: 24_000}
+    demand: {HD-LA: 13_000, HD-GM: 24_000}
   - id: C09
-    name: Veltrona web shop
+    name: Herschel web shop
     segment: own
     ordering: stock
     lead_time_days: 2
     payment_days: 0
-    demand: {VL-LA: 5_000, VL-GM: 5_000}
+    demand: {HD-LA: 5_000, HD-GM: 5_000}

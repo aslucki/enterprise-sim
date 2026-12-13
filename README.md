@@ -1,8 +1,8 @@
 # Enterprise Operations Lab
 
-A simulated mid-sized manufacturer of electromechanical components, built to study how enterprise software,
-production and the business environment interact, and what AI changes when added to it. The company,
-its customers, suppliers and figures are fictional.
+Herschel Drive Systems as a simulated mid-sized manufacturer of electromechanical components, built to study how enterprise software,
+production and the business environment interact, and what AI changes when added to it. The customers,
+suppliers, products and figures are invented and describe no real business.
 
 **Status:** the company and its processes are defined. No enterprise software or simulation is running yet.
 

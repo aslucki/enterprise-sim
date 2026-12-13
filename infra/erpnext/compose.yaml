@@ -1,0 +1,127 @@
+# Local ERPNext, reduced from frappe_docker's pwd.yml (MIT): reachable from this machine only,
+# passwords from .env. Not a production setup.
+name: opslab-erpnext
+
+x-erpnext: &erpnext
+  image: frappe/erpnext:v16.63.0
+  restart: on-failure
+  volumes:
+    - sites:/home/frappe/frappe-bench/sites
+    - logs:/home/frappe/frappe-bench/logs
+
+x-after-configurator: &after-configurator
+  configurator:
+    condition: service_completed_successfully
+
+services:
+  db:
+    image: mariadb:11.8
+    restart: on-failure
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --skip-character-set-client-handshake
+      - --innodb-snapshot-isolation=OFF
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?copy .env.example to .env}
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 5s
+      retries: 20
+    volumes:
+      - db-data:/var/lib/mysql
+
+  redis-cache:
+    image: redis:6.2-alpine
+    restart: on-failure
+
+  redis-queue:
+    image: redis:6.2-alpine
+    restart: on-failure
+    volumes:
+      - redis-queue-data:/data
+
+  configurator:
+    <<: *erpnext
+    restart: "no"
+    entrypoint: [bash, -c]
+    command:
+      - |
+        ls -1 apps > sites/apps.txt
+        bench set-config -g db_host db
+        bench set-config -gp db_port 3306
+        bench set-config -g redis_cache redis://redis-cache:6379
+        bench set-config -g redis_queue redis://redis-queue:6379
+        bench set-config -g redis_socketio redis://redis-queue:6379
+        bench set-config -gp socketio_port 9000
+
+  create-site:
+    <<: *erpnext
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis-cache:
+        condition: service_started
+      redis-queue:
+        condition: service_started
+      <<: *after-configurator
+    environment:
+      DB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?copy .env.example to .env}
+    entrypoint: [bash, -c]
+    command:
+      - |
+        if [ -d sites/erp ]; then
+          echo "site exists"
+        else
+          bench new-site erp --mariadb-user-host-login-scope='%' --db-root-username=root \
+            --db-root-password="$$DB_ROOT_PASSWORD" --admin-password="$$ADMIN_PASSWORD" \
+            --install-app erpnext --set-default
+        fi
+
+  backend:
+    <<: *erpnext
+    depends_on:
+      create-site:
+        condition: service_completed_successfully
+
+  websocket:
+    <<: *erpnext
+    command: [node, /home/frappe/frappe-bench/apps/frappe/socketio.js]
+    depends_on: *after-configurator
+
+  queue-long:
+    <<: *erpnext
+    command: [bench, worker, --queue, "long,default,short"]
+    depends_on: *after-configurator
+
+  queue-short:
+    <<: *erpnext
+    command: [bench, worker, --queue, "short,default"]
+    depends_on: *after-configurator
+
+  scheduler:
+    <<: *erpnext
+    command: [bench, schedule]
+    depends_on: *after-configurator
+
+  frontend:
+    <<: *erpnext
+    command: [nginx-entrypoint.sh]
+    stop_signal: SIGQUIT
+    depends_on: [backend, websocket]
+    environment:
+      BACKEND: backend:8000
+      SOCKETIO: websocket:9000
+      FRAPPE_SITE_NAME_HEADER: erp
+      CLIENT_MAX_BODY_SIZE: 50m
+      PROXY_READ_TIMEOUT: 120
+    ports:
+      - "127.0.0.1:${ERP_PORT:-8080}:8080"
+
+volumes:
+  db-data:
+  redis-queue-data:
+  sites:
+  logs:

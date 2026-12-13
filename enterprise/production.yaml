@@ -1,3 +1,5 @@
+# stations are passed in the order listed; a line stops when any of them does. failure_share splits the line's
+# breakdowns between them, service_every is running hours between preventive services.
 # crew is operators per shift. oee covers breakdowns, speed losses, scrap and changeovers at normal lot sizes.
 lines:
   - id: L1
@@ -5,18 +7,40 @@ lines:
     shifts: 3
     crew: 12
     oee: 0.80
+    stations:
+      - {id: L1-10, name: Gear press, failure_share: 0.2, service_every: 120, service_hours: 2}
+      - {id: L1-20, name: Motor assembly, failure_share: 0.25, service_every: 90, service_hours: 3}
+      - {id: L1-30, name: Board fitting, failure_share: 0.2, service_every: 100, service_hours: 2}
+      - {id: L1-40, name: Housing closing, failure_share: 0.15, service_every: 160, service_hours: 2}
+      - {id: L1-50, name: End-of-line tester, failure_share: 0.2, service_every: 150, service_hours: 2}
   - id: L2
     name: Gear motor line
     shifts: 3
     crew: 18
     oee: 0.80
+    stations:
+      - {id: L2-10, name: Coil winder, failure_share: 0.3, service_every: 80, service_hours: 3}
+      - {id: L2-20, name: Rotor and stator press, failure_share: 0.2, service_every: 120, service_hours: 2}
+      - {id: L2-30, name: Gear assembly, failure_share: 0.2, service_every: 120, service_hours: 2}
+      - {id: L2-40, name: Housing assembly, failure_share: 0.1, service_every: 160, service_hours: 2}
+      - {id: L2-50, name: Load tester, failure_share: 0.2, service_every: 150, service_hours: 2}
   - id: L3
     name: Latch and solenoid line
     shifts: 2
     crew: 16
     oee: 0.85
+    stations:
+      - {id: L3-10, name: Spring and switch station, failure_share: 0.2, service_every: 120, service_hours: 2}
+      - {id: L3-20, name: Coil winder, failure_share: 0.3, service_every: 80, service_hours: 3}
+      - {id: L3-30, name: Valve assembly, failure_share: 0.3, service_every: 110, service_hours: 3}
+      - {id: L3-40, name: Leak and function tester, failure_share: 0.2, service_every: 150, service_hours: 2}
   - id: L4
     name: Linear actuator line
     shifts: 2
     crew: 14
     oee: 0.80
+    stations:
+      - {id: L4-10, name: Tube and screw press, failure_share: 0.25, service_every: 120, service_hours: 3}
+      - {id: L4-20, name: Motor mounting, failure_share: 0.25, service_every: 110, service_hours: 2}
+      - {id: L4-30, name: Electronics fitting, failure_share: 0.25, service_every: 100, service_hours: 2}
+      - {id: L4-40, name: Stroke tester, failure_share: 0.25, service_every: 150, service_hours: 2}

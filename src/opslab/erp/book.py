@@ -92,7 +92,13 @@ class Booker:
                 return books.pay_vat(at.date())
 
             # Shop-floor happenings an ERP has no document for; they live in the event log.
-            case "line broke down" | "line repaired" | "line waited for parts":
+            case (
+                "line broke down"
+                | "line repaired"
+                | "line waited for parts"
+                | "maintenance started"
+                | "maintenance finished"
+            ):
                 return []
             case _:
                 raise ValueError(f"no booking for {event.activity!r}")

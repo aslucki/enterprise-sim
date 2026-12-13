@@ -64,12 +64,27 @@ class Department(Record):
     roles: list[str]
 
 
+class Station(Record):
+    id: str
+    name: str
+    failure_share: float = Field(gt=0)
+    service_every: float = Field(gt=0)  # running hours
+    service_hours: float = Field(gt=0)
+
+
 class Line(Record):
     id: str
     name: str
     shifts: int = Field(ge=1, le=3)
     crew: int = Field(gt=0)
     oee: float = Field(gt=0, le=1)
+    stations: list[Station] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def shares_cover_all_breakdowns(self):
+        if abs(sum(s.failure_share for s in self.stations) - 1) > 1e-6:
+            raise ValueError(f"line {self.id}: failure shares of its stations must add up to 1")
+        return self
 
 
 class Product(Record):

@@ -17,7 +17,16 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
     due: dict[str, tuple[str, date]] = {}
     shipped: dict[str, date] = {}
     total = dict.fromkeys(
-        ["revenue", "materials", "fixed_costs", "penalties", "produced", "scrapped", "breakdown_hours"]
+        [
+            "revenue",
+            "materials",
+            "fixed_costs",
+            "penalties",
+            "produced",
+            "scrapped",
+            "breakdown_hours",
+            "maintenance_hours",
+        ]
         + ["waiting_hours", "late_deliveries", "cash"],
         0.0,
     )
@@ -49,6 +58,8 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
                 total["materials"] += data["scrap"] * sum(prices[k] * q for k, q in unit.bom.items())
             case "line repaired" if inside:
                 total["breakdown_hours"] += data["hours"]
+            case "maintenance finished" if inside:
+                total["maintenance_hours"] += data["hours"]
             case "line waited for parts" if inside:
                 total["waiting_hours"] += data["hours"]
             case "customer paid":
@@ -92,6 +103,7 @@ ROWS = [
     ("stock", "Average month-end stock, EUR M", "{:.2f}"),
     ("late_deliveries", "Late supplier deliveries", "{:.0f}"),
     ("breakdown_hours", "Breakdown hours", "{:.0f}"),
+    ("maintenance_hours", "Preventive maintenance hours", "{:.0f}"),
     ("waiting_hours", "Hours waiting for parts", "{:.0f}"),
     ("scrapped", "Units scrapped, thousand", "{:.1f}"),
 ]

@@ -8,7 +8,7 @@ from datetime import date, datetime, time, timedelta
 import simpy
 
 from opslab import economics, rates
-from opslab.profile import Enterprise, Line
+from opslab.profile import Enterprise, Line, Station
 from opslab.sim import policy
 from opslab.sim.calendar import is_working_day, months, schedule, working_day_from
 from opslab.sim.scenario import Scenario
@@ -80,7 +80,12 @@ class World:
             )
             for p in self.parts
         }
-        self.time_to_failure = {line: self._next_failure(line) for line in self.lines}
+        # Running minutes since each station was last serviced. A new year does not start with a fresh plant.
+        self.wear = {
+            s.id: self.chance[line.id].uniform(0, s.service_every * 60)
+            for line in enterprise.lines
+            for s in line.stations
+        }
         self.penalties_due = 0.0
         # Domestic VAT by month of invoice. Reverse-charged VAT on imports cancels itself out and never costs cash.
         # Estimated taxable profit by month, EUR; ERPNext computes the tax itself from its own ledger.
@@ -244,6 +249,7 @@ class World:
             if not ready:
                 yield self.env.timeout(60)
                 continue
+            yield from self.service(line)
             work = min(ready, key=self._urgency)
             if waiting_since:
                 idle = schedule(waiting_since, (self.now - waiting_since).total_seconds() / 60, line.shifts, hours)
@@ -252,10 +258,29 @@ class World:
                 waiting_since = None
             yield from self.make(line, work)
 
-    def _next_failure(self, line: str) -> float:
-        """Running minutes until the line next breaks down."""
+    def service(self, line: Line):
+        """Service every station that is due, before the next work order starts."""
+        if not self.scenario.production.hours_between_breakdowns:
+            return
+        factor = self.scenario.policy.service_interval_factor
+        for station in line.stations:
+            if self.wear[station.id] < station.service_every * 60 * factor:
+                continue
+            case = self.next_id("PM")
+            since = self.now
+            self.emit("maintenance started", case, "maintenance", line=line.id, station=station.id)
+            work = schedule(self.now, station.service_hours * 60, line.shifts, self.enterprise.company.hours_per_shift)
+            yield self.until(work[-1][1])
+            self.wear[station.id] = 0.0
+            self.emit("maintenance finished", case, "maintenance", line=line.id, station=station.id, since=since,
+                      hours=station.service_hours)  # fmt: skip
+
+    def _hazard(self, line: Line, station: Station) -> float:
+        """Breakdowns per running minute. Wear raises it: half the average just after a service, 1.5 times when due."""
         between = self.scenario.production.hours_between_breakdowns
-        return self.chance[line].expovariate(1 / (between * 60)) if between else float("inf")
+        if not between:
+            return 0.0
+        return station.failure_share / (between * 60) * (0.5 + self.wear[station.id] / (station.service_every * 60))
 
     def _speed(self, line: Line) -> float:
         """OEE is meant to include breakdowns and scrap. Those are simulated here, so take them out of the rate."""
@@ -263,7 +288,8 @@ class World:
         available = 1.0
         if p.hours_between_breakdowns:
             repair = p.repair_hours + p.major_repair_probability * p.major_repair_hours
-            available = p.hours_between_breakdowns / (p.hours_between_breakdowns + repair)
+            servicing = sum(s.service_hours / s.service_every for s in line.stations)
+            available = 1 / (1 + repair / p.hours_between_breakdowns + servicing)
         good = 1 - p.scrap_rate - p.bad_lot_probability * p.bad_lot_scrap_rate
         return min(1.0, line.oee / (available * good))
 
@@ -280,23 +306,32 @@ class World:
         remaining = work.qty * product.cycle_time / self._speed(line) / 60
         segments = []
         while remaining > 0:
-            run = min(remaining, max(1.0, self.time_to_failure[line.id]))
+            # Looked at in slices of a few hours, so that the hazard follows the wear.
+            run = min(remaining, 240.0)
+            hazards = [self._hazard(line, s) for s in line.stations]
+            total = sum(hazards)
+            failure = chance.expovariate(total) if total else float("inf")
+            failed = failure < run
+            run = max(1.0, failure) if failed else run
             stretch = schedule(self.now, run, line.shifts, hours)
             segments += stretch
             yield self.until(stretch[-1][1])
             remaining -= run
-            self.time_to_failure[line.id] -= run
             self.busy_minutes[line.id] += run
-            if self.time_to_failure[line.id] <= 0 and remaining > 0:
+            for station in line.stations:
+                self.wear[station.id] += run
+            if failed and remaining > 0:
+                station = chance.choices(line.stations, weights=hazards)[0]
                 major = chance.random() < rules.major_repair_probability
                 repair = chance.expovariate(1 / (rules.major_repair_hours if major else rules.repair_hours)) * 60
-                down = schedule(self.now, max(15.0, repair), line.shifts, hours)
                 case = self.next_id("BD")
-                self.emit("line broke down", case, line.id, work_order=work.id, major=major)
+                since = self.now
+                self.emit("line broke down", case, line.id, station=station.id, work_order=work.id, major=major)
+                down = schedule(self.now, max(15.0, repair), line.shifts, hours)
                 yield self.until(down[-1][1])
                 lost = sum((b - a).total_seconds() for a, b in down) / 3600
-                self.emit("line repaired", case, "maintenance", line=line.id, hours=round(lost, 2))
-                self.time_to_failure[line.id] = self._next_failure(line.id)
+                self.emit("line repaired", case, "maintenance", line=line.id, station=station.id, since=since,
+                          hours=round(lost, 2))  # fmt: skip
 
         rate = rules.bad_lot_scrap_rate if chance.random() < rules.bad_lot_probability else rules.scrap_rate
         scrap = round(work.qty * rate * chance.uniform(0.5, 1.5))

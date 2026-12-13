@@ -10,6 +10,7 @@ ERPNext records each event as it occurs, and the same events are written to a lo
 |---|---|---|
 | Once a week | Each customer orders each of its products | Average demand ±15%; the OEM on Monday morning |
 | Every working day, early | Production planning | Keep OEM and own products in stock (4 and 10 days of demand); build B2B to order; one work order is at most a day of line time |
+| Between work orders | Preventive maintenance | Each station is serviced after its interval of running hours |
 | During shifts | Lines work | OEM orders first, then B2B by due date, then stock; a work order starts only when all its parts are in stock |
 | Mondays | Purchasing | Order up to what covers the supplier's lead time, one week and 10 safety days, in lots of 500 |
 | On the due date | Shipping and invoicing | An order leaves when its whole quantity is in stock |
@@ -33,7 +34,14 @@ A file in [scenarios/](../scenarios/) says what goes wrong and which rules the c
 Disruptions available: late supplier deliveries (as often as each supplier's `on_time` figure says), supplier
 outages, line breakdowns with a few long repairs, scrap with occasional bad lots, seasonal demand and urgent OEM
 orders, customers paying late, and penalties on late OEM deliveries. Company rules that can be changed: safety
-stock of finished goods and parts, and the purchasing review period.
+stock of finished goods and parts, the purchasing review period and how long maintenance may be postponed.
+
+## Stations
+
+Each line is a row of stations, listed in [production.yaml](../enterprise/production.yaml); the line stops when one
+of them does. A station's chance of breaking down grows with the running hours since its last service, so postponing
+maintenance (`service_interval_factor` above 1) saves planned stops and costs unplanned ones. Stations are not yet
+simulated unit by unit: no cycle times of their own and no buffers between them.
 
 A new scenario is a few lines of YAML, optionally starting from another with `extends`.
 
@@ -47,7 +55,7 @@ uv run opslab compare calm baseline motor-crisis motor-crisis-buffered
 ```
 
 On time (by customer segment), days late, revenue, penalties, operating profit, cash, month-end stock, late
-supplier deliveries, breakdown hours, hours lines waited for parts, and scrap. They are computed from the event
+supplier deliveries, breakdown and maintenance hours, hours lines waited for parts, and scrap. They are computed from the event
 log at constant EUR: operating profit leaves out exchange differences, and ERPNext's books remain the accounting
 record. The same seed gives every scenario the same customers, so differences come from what was changed.
 

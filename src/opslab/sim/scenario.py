@@ -32,7 +32,7 @@ class Supply(Record):
 
 
 class Production(Record):
-    hours_between_breakdowns: float = 0  # running hours; 0 means lines do not break down
+    hours_between_breakdowns: float = 0  # running hours per line when serviced on time; 0 means no breakdowns
     repair_hours: float = 3
     major_repair_probability: float = 0
     major_repair_hours: float = 20
@@ -55,6 +55,7 @@ class Policy(Record):
     finished_safety_days: dict[str, float] = {"oem": 4, "b2b": 0, "own": 10}
     part_safety_days: float = 10
     purchase_review_days: float = 5
+    service_interval_factor: float = 1.0  # above 1 postpones preventive maintenance
 
 
 class Scenario(Record):

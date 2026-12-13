@@ -229,3 +229,15 @@ def test_the_company_runs_on_into_the_next_year(monkeypatch):
     cases = {e.case for e in events}
     assert {"MONTH-2027-01", "VAT-2026-12", "CIT-2026-12", "VAT-2027-01"} <= cases
     assert all(is_working_day(e.time.date()) for e in events if e.activity == "sales order received")
+
+
+def test_stations_are_serviced_and_postponing_it_brings_more_breakdowns():
+    def year(factor: float):
+        scenario = load_scenario("baseline")
+        policy = scenario.policy.model_copy(update={"service_interval_factor": factor})
+        run = simulate(load(), YEAR_END, 1, scenario.model_copy(update={"policy": policy}), runs=None)
+        return measure(load(), run.events, YEAR_END, date(2026, 3, 1))
+
+    on_time, neglected = year(1.0), year(3.0)
+    assert on_time["maintenance_hours"] > neglected["maintenance_hours"] > 0
+    assert neglected["breakdown_hours"] > on_time["breakdown_hours"]

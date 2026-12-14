@@ -27,7 +27,8 @@ def cropped(source: Path, target: Path, long_side: int = 672) -> Path:
             image = Image.open(path).convert("RGB")
             if category.name in boxes:
                 width, height = image.size
-                image = image.crop(tuple(round(v) for v in (left * width, top * height, right * width, bottom * height)))
+                box = (left * width, top * height, right * width, bottom * height)
+                image = image.crop(tuple(round(v) for v in box))
                 scale = long_side / max(image.size)
                 image = image.resize((round(image.width * scale), round(image.height * scale)), Image.LANCZOS)
             image.save(out)

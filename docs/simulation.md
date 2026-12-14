@@ -19,6 +19,7 @@ ERPNext records each event as it occurs, and the same events are written to a lo
 | Days after a shipment | Customer complaint | If a bad unit slipped through; contained, traced and closed within weeks, at a cost |
 | After a report or a car maker's complaint | Corrective action | A quality engineer looks for the cause on the line or at the supplier |
 | Morning and afternoon | The buyer reads supplier mail | New dates are entered on the orders; a few are left or forgotten |
+| Every working day | Reminders | An order three working days past its date is asked about |
 | Mondays | Purchasing | Order up to what the forecast needs for the supplier's lead time, one week and 10 safety days, in lots of 500 |
 | Every working day | Shortage check | A part that would run out before its delivery is bought from a second supplier, if it has one |
 | Monthly | Forecast | What the company expects to sell in each of the next 12 weeks |
@@ -38,15 +39,16 @@ ERPNext records each event as it occurs, and the same events are written to a lo
 Purchasing decides on what the company's records hold, not on what is so: the stock of parts, what open work orders
 still need, and what each purchase order still has to bring and when. In a booked run these are read from ERPNext, so a
 change made there by hand changes what the company does. Move a delivery date out, and the shortage check may turn to
-a second supplier. The goods themselves arrive when the supplier sends them, whatever the order says.
+a second supplier. The goods themselves arrive when the supplier sends them; the warehouse takes no more than the order
+still asks for and sends the rest back.
 
 Suppliers [write](mail.md): they confirm orders, announce new dates and say when a delivery is incomplete. A new date
 is on the order only once the buyer has read the message and entered it. The buyer reads morning and afternoon, up to
 `mail_per_day` messages, leaves some for later (`mail_late`) and forgets some (`mail_overlooked`); these are invented
 and set in the scenario. Each reading is kept in `data/runs/erp/readings.jsonl`, and a
-replay uses it instead of reading again. Other departments still work from the simulation's own books, and so does
-forecasting. Cancelling an order or changing its quantity by hand is not supported yet: the supplier does not hear of
-it, and booking the delivery may fail. Runs without ERPNext have no records to differ from.
+replay uses it instead of reading again. A supplier hears of an order, a change or a cancellation only by
+[mail](mail.md). Other departments still work from the simulation's own books, and so does forecasting. Runs without
+ERPNext have no records to differ from.
 
 ## Quotations and prices
 

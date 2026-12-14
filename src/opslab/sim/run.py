@@ -9,7 +9,7 @@ from opslab.profile import Enterprise
 from opslab.sim import handover
 from opslab.sim.calendar import is_working_day, months
 from opslab.sim.measures import measure, table
-from opslab.sim.records import Diverged, Readings
+from opslab.sim.records import Diverged, Systems
 from opslab.sim.scenario import Scenario
 from opslab.sim.world import START, Event, World
 
@@ -98,11 +98,9 @@ def simulate(
             file.flush()
 
     records = None
-    if reader := getattr(book, "procurement", None):
-        readings = Readings(reader, path.parent / READINGS if path else None, resume)
-
-        def records(now: datetime):
-            return readings(now, replaying=len(events) < len(done))
+    if hasattr(book, "procurement"):
+        log_path = path.parent / READINGS if path else None
+        records = Systems(book, log_path, resume, replaying=lambda: len(events) < len(done))
 
     world = World(enterprise, seed, emit, scenario, handovers, records)
     try:

@@ -38,11 +38,16 @@ class Procurement:
         return cls(data["stock"], data["reserved"], lines)
 
 
-class Readings:
-    """Records read from another system, each written down; a replay gets back what was read the first time."""
+class Systems:
+    """The company's systems as the world meets them, read from somewhere that others can write to.
 
-    def __init__(self, read: Callable[[], Procurement], path: Path | None, resume: bool = False):
-        self.read, self.path = read, path
+    Each reading is written down, and a replay gets back what was read the first time. `source` provides
+    `procurement()`, `letters(until)` and `open_quantities(order)`.
+    """
+
+    def __init__(self, source, path: Path | None, resume: bool = False, replaying: Callable[[], bool] = lambda: False):
+        """`replaying` says that the run is still within its booked history, where nothing new may be read."""
+        self.source, self.path, self.replaying = source, path, replaying
         self.earlier = []
         if path and resume and path.exists():
             self.earlier = [json.loads(line) for line in path.read_text().splitlines()]
@@ -50,19 +55,29 @@ class Readings:
             path.unlink(missing_ok=True)
         self.replayed = 0
 
-    def __call__(self, now: datetime, replaying: bool) -> Procurement:
-        """`replaying` says that the run is still within its booked history, where nothing new may be read."""
+    def _read(self, now: datetime, kind: str, read: Callable):
         stamp = now.isoformat(timespec="seconds")
         if self.replayed < len(self.earlier):
             reading = self.earlier[self.replayed]
             self.replayed += 1
-            if reading.pop("time") != stamp:
-                raise Diverged(f"replay reads the records at {stamp}, the booked run did not")
-            return Procurement.from_json(reading)
-        if replaying:
-            raise Diverged(f"no record of what was read at {stamp}")
-        records = self.read()
+            if (reading["time"], reading["kind"]) != (stamp, kind):
+                raise Diverged(f"replay reads {kind} at {stamp}, the booked run did not")
+            return reading["value"]
+        if self.replaying():
+            raise Diverged(f"no record of the {kind} read at {stamp}")
+        value = read()
         if self.path:
             with self.path.open("a") as file:
-                file.write(json.dumps({"time": stamp} | records.to_json()) + "\n")
-        return records
+                file.write(json.dumps({"time": stamp, "kind": kind, "value": value}) + "\n")
+        return value
+
+    def procurement(self, now: datetime) -> Procurement:
+        return Procurement.from_json(self._read(now, "procurement", lambda: self.source.procurement().to_json()))
+
+    def letters(self, now: datetime) -> list[dict]:
+        """What suppliers find in their mail from the company: which order, and how it stands."""
+        return self._read(now, "letters", lambda: self.source.letters(now))
+
+    def open_quantities(self, now: datetime, order: str) -> dict[str, float]:
+        """What an order still asks for, as the warehouse sees it when a truck arrives."""
+        return self._read(now, "gate", lambda: self.source.open_quantities(order))

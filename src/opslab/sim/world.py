@@ -90,7 +90,7 @@ class World:
         handovers: list[Handover] = (),
         records=None,
     ):
-        """`records` reads what the company's systems hold, at a moment; without it the world's own books do."""
+        """`records` reads the company's systems, which others can write to; without it the world's own books do."""
         self.enterprise = enterprise
         self.records = records
         self.handovers = sorted(handovers, key=lambda h: h.start)
@@ -113,6 +113,7 @@ class World:
                 "logistics",
                 "mail",
                 "buyer",
+                "post",
             ]
         } | {line.id: random.Random(f"{seed}-{line.id}") for line in enterprise.lines}
         self.emit_event = emit
@@ -197,6 +198,7 @@ class World:
         self.unloading: dict[str, Delivery] = {}  # arrived, not yet counted into stock
         self.inbox: list[Message] = []  # what suppliers wrote and the buyer has not read yet
         self.mail_done: Counter = Counter()  # messages read, by day
+        self.chased: dict[str, date] = {}  # when an overdue order was last asked about
         self.held = Counter()  # decided, not yet ordered
         self.freight_due = 0.0
         self.claims_due = 0.0
@@ -234,13 +236,13 @@ class World:
 
         self.env.process(process())
 
-    def daily(self, hour: int, action, weekday: int | None = None):
+    def daily(self, hour: int, action, weekday: int | None = None, stream: str = "timing"):
         day = START
         while True:
             day += timedelta(days=1)
             if not is_working_day(day) or (weekday is not None and day.weekday() != weekday):
                 continue
-            yield self.until(self.moment(day, hour, 20))
+            yield self.until(self.moment(day, hour, 20, stream))
             action()
 
     def run(self, last_day: date, stop: datetime | None = None) -> None:
@@ -256,6 +258,12 @@ class World:
         # The buyer goes through the mail in the morning and in the afternoon.
         for hour in (10, 15):
             self.env.process(self.daily(hour, self.read_mail))
+        self.env.process(self.daily(11, self.chase))
+        if self.records:
+            # Suppliers read what the company sent them. Without other writers there is nothing they do not know.
+            for hour in (12, 16):
+                # Their own stream of chance: without it, having records at all would shift every time in the run.
+                self.env.process(self.daily(hour, self.suppliers_read_mail, stream="post"))
         if self.scenario.policy.expedite or self.scenario.policy.second_source:
             self.env.process(self.daily(8, self.watch_supply))
         self.env.process(self.daily(5, self.plan_production))
@@ -633,6 +641,10 @@ class World:
                 continue
             if not (handover and handover.start <= self.now):
                 yield from self.service(line)
+                # Another line may have taken the parts while this one was being serviced.
+                ready = [w for w in ready if w in self.queue and self._has_parts(w)]
+                if not ready:
+                    continue
             work = min(ready, key=self._urgency)
             if waiting_since:
                 idle = schedule(waiting_since, (self.now - waiting_since).total_seconds() / 60, line.shifts, hours)
@@ -905,7 +917,7 @@ class World:
         return Procurement(dict(self.part_stock), dict(reserved), lines)
 
     def procurement_records(self) -> Procurement:
-        return self.records(self.now) if self.records else self.own_records()
+        return self.records.procurement(self.now) if self.records else self.own_records()
 
     def purchase(self) -> None:
         records = self.procurement_records()
@@ -1014,8 +1026,8 @@ class World:
             yield self.env.timeout(chance.randrange(3, 10))
             self.emit("mail read", message.case, "procurement", supplier=message.supplier, kind=message.kind,
                       written=message.written, overlooked=message.overlooked)  # fmt: skip
-            # A confirmation repeats the date the order already has.
-            if message.overlooked or message.kind == "confirmation":
+            # A confirmation repeats the date the order already has, and a cancellation has none.
+            if message.overlooked or message.kind not in ("new date", "part delivery"):
                 continue
             yield self.env.timeout(chance.randrange(2, 6))
             self.enter_date(message)
@@ -1046,13 +1058,88 @@ class World:
             delivery.expected = day
             self.supplier_wrote(delivery.id, delivery.supplier, "new date", expected=day)
 
+    def chase(self) -> None:
+        """Ask about orders whose date has passed with nothing received."""
+        after, today = self.scenario.policy.chase_after_days, self.now.date()
+        if not after:
+            return
+        overdue = {
+            line.order
+            for line in self.procurement_records().lines
+            if line.qty > 0 and _working_days_between(line.expected, today) >= after
+        }
+        for delivery in list(self.open_deliveries.values()):
+            last = self.chased.get(delivery.order)
+            if delivery.order in overdue and (not last or _working_days_between(last, today) >= after):
+                self.chased[delivery.order] = today
+                self.emit("order chased", delivery.id, "procurement", supplier=delivery.supplier)
+                self.answer(delivery)
+
+    def answer(self, delivery: Delivery) -> None:
+        """The supplier says a few hours later when the goods will come."""
+        moment = self.now + timedelta(minutes=self.chance["mail"].randrange(60, 240))
+
+        def reply():
+            if delivery.id in self.open_deliveries:
+                self.supplier_wrote(delivery.id, delivery.supplier, "new date", expected=delivery.expected)
+
+        self.later(moment, reply)
+
+    def suppliers_read_mail(self) -> None:
+        """A supplier takes an order as it stands when the company's mail about it is read."""
+        for letter in self.records.letters(self.now):
+            self.supplier_receives(**letter)
+
+    def supplier_receives(self, order: str, supplier: str, state: str, lines: dict[str, list[float]]) -> None:
+        """`lines` are what the order still asks for, as quantity and unit price by part."""
+        coming = [d for d in self.open_deliveries.values() if d.order == order]
+        if state == "cancelled":
+            for delivery in coming:
+                del self.open_deliveries[delivery.id]
+                self.emit("order cancelled", delivery.id, "supplier", supplier=supplier)
+                self.supplier_wrote(delivery.id, supplier, "cancellation")
+            return
+        if state != "open" or not lines:
+            return
+        quantities = {part: round(qty) for part, (qty, _) in lines.items()}
+        if not coming:
+            # Something ordered before, and arrived: the supplier has nothing to add.
+            if order.startswith("PO-"):
+                return
+            self.accept(order, supplier, lines, quantities)
+            return
+        delivery = coming[0]
+        if quantities == {p: delivery.quantities.get(p, 0) + delivery.missing.get(p, 0) for p in quantities}:
+            self.answer(delivery)
+            return
+        delivery.quantities, delivery.missing = quantities, {}
+        self.emit("order changed", delivery.id, "supplier", supplier=supplier, quantities=quantities)
+        self.confirm(delivery, quantities)
+
+    def accept(self, order: str, supplier_id: str, lines: dict, quantities: dict[str, int]) -> None:
+        """An order the simulation did not place: typed into the system and sent by mail."""
+        supplier, case = self.suppliers[supplier_id], self.next_id("PO")
+        listed = sum(qty * self.parts[p].price for p, (qty, _) in lines.items())
+        factor = sum(qty * price for qty, price in lines.values()) / listed
+        self.emit("order received", case, "supplier", supplier=supplier_id, order=order, quantities=quantities)
+        due = self.now.date() + timedelta(days=supplier.lead_time_days)
+        promised, arrival = working_day_from(due), working_day_from(self._arrival(supplier, due))
+        delivery = Delivery(case, case, supplier_id, quantities, factor, promised, promised,
+                            self.moment(arrival, 7, 180), recorded=promised)  # fmt: skip
+        self.expect(delivery)
+        self.confirm(delivery, quantities)
+        if arrival > promised:
+            told = working_day_from(max(promised - timedelta(days=10), self.now.date() + timedelta(days=1)))
+            self.later(self.moment(told, 9), lambda: self.announce_delay(delivery, arrival))
+
     def expect(self, delivery: Delivery) -> None:
         """Have the goods arrive; a delivery moved since is left to the later call."""
         self.open_deliveries[delivery.id] = delivery
         moment = delivery.arrival
 
         def arrive():
-            if delivery.arrival == moment:
+            # Not if it was moved, or cancelled, since this was arranged.
+            if delivery.arrival == moment and self.open_deliveries.get(delivery.id) is delivery:
                 del self.open_deliveries[delivery.id]
                 self.unloading[delivery.id] = delivery
                 self.receive_delivery(delivery)
@@ -1063,6 +1150,22 @@ class World:
         case, supplier_id, quantities = delivery.id, delivery.supplier, delivery.quantities
         supplier = self.suppliers[supplier_id]
         arrived = self.now
+        asked = None
+        if self.records:
+            # The warehouse takes no more than an order still asks for.
+            asked = self.records.open_quantities(self.now, delivery.order)
+            accepted = {p: min(q, round(asked.get(p, 0))) for p, q in quantities.items() if asked.get(p, 0) >= 0.5}
+            refused = {p: q - accepted.get(p, 0) for p, q in quantities.items() if q > accepted.get(p, 0)}
+            missing = delivery.missing.items()
+            delivery.missing = {
+                p: m for p, q in missing if (m := min(q, round(asked.get(p, 0)) - accepted.get(p, 0))) > 0
+            }
+            if refused:
+                self.emit("delivery refused", case, "logistics", supplier=supplier_id, quantities=refused)
+            quantities = delivery.quantities = accepted
+            if not quantities:
+                del self.unloading[delivery.id]
+                return
         late = max(0, (arrived.date() - delivery.promised).days)
         value = sum(qty * self.parts[part].price * delivery.factor for part, qty in quantities.items())
         payable = value * (1 + DOMESTIC_VAT if supplier.country == "PL" else 1)
@@ -1100,7 +1203,8 @@ class World:
             data = {"supplier": supplier_id, "days_late": late, "arrived": arrived, "rejected": rejected}
             if delivery.order != case:
                 data["order"] = delivery.order
-            if delivery.order != case or delivery.missing:
+            partly = asked is not None and any(quantities.get(p, 0) < round(q) for p, q in asked.items())
+            if delivery.order != case or delivery.missing or partly:
                 data |= {"delivered": quantities, "more": bool(delivery.missing)}
             self.emit("goods received", case, "logistics", **data)
             if delivery.missing:

@@ -1,8 +1,12 @@
-"""The company's mail: what suppliers write to purchasing, delivered to its mailbox at the simulated moment."""
+"""The company's mail: what passes between purchasing and suppliers, delivered at the simulated moment."""
 
+import email
 import imaplib
 import os
+import re
+import time
 from datetime import date, datetime
+from email import policy
 from email.message import EmailMessage
 from email.utils import format_datetime, formataddr
 from pathlib import Path
@@ -12,6 +16,7 @@ from opslab.profile import Enterprise, Supplier
 
 ENV_FILE = Path(__file__).resolve().parents[2] / "infra" / "mail" / ".env"
 ZONE = ZoneInfo("Europe/Warsaw")
+ORDER_NUMBER = re.compile(r"PUR-ORD-\d{4}-\d{5}(?:-\d+)?")  # the suffix marks an amended order
 
 
 class MailError(RuntimeError):
@@ -37,7 +42,7 @@ class Correspondence:
     """Turns the facts of a supplier's message into the message itself."""
 
     def __init__(self, enterprise: Enterprise):
-        self.company = enterprise.company
+        self.firm = enterprise.company
         self.suppliers = {s.id: s for s in enterprise.suppliers}
         self.parts = {p.id: p for p in enterprise.parts}
 
@@ -64,18 +69,36 @@ class Correspondence:
                     f"Still to come:\n\n{self._lines(data['outstanding'])}\n\n"
                     f"We expect to deliver the rest on {_day(data['expected'])}."
                 )
+            case "cancellation":
+                subject = f"Order {order}: cancelled"
+                text = f"We have stopped order {order} and will not deliver it."
             case kind:
                 raise ValueError(f"no message for {kind!r}")
         sent = at.replace(tzinfo=ZONE)
         domain = party.email.split("@")[1]
         message = EmailMessage()
         message["From"] = formataddr((party.name, party.email))
-        message["To"] = self.company.purchasing_email
+        message["To"] = self.firm.purchasing_email
         message["Subject"] = subject
         message["Date"] = format_datetime(sent)
         # The same event always gives the same id, so a message can be recognised if it is ever delivered twice.
         message["Message-ID"] = f"<{order}.{data['kind'].replace(' ', '-')}.{sent:%Y%m%d%H%M%S}@{domain}>"
         message.set_content(f"Dear Purchasing team,\n\n{text}\n\nKind regards,\nSales\n{party.name}\n")
+        return message
+
+    def company(self, supplier: str, order: str, kind: str, at: datetime) -> EmailMessage:
+        """What the simulated buyer sends about one of the orders."""
+        party = self.suppliers[supplier]
+        subject, text = {
+            "order": (f"Purchase order {order}", f"Please find our purchase order {order}."),
+            "reminder": (f"Order {order}: where is it?", f"Order {order} is overdue. When can we expect it?"),
+        }[kind]
+        message = EmailMessage()
+        message["From"] = formataddr(("Purchasing", self.firm.purchasing_email))
+        message["To"] = party.email
+        message["Subject"] = subject
+        message["Date"] = format_datetime(at.replace(tzinfo=ZONE))
+        message.set_content(f"Dear {party.name},\n\n{text}\n\nKind regards,\nPurchasing\n{self.firm.name}\n")
         return message
 
 
@@ -97,9 +120,22 @@ class Mailbox:
             raise MailError(f"the mail server answered {status}: {data}")
         return data
 
-    def deliver(self, message: EmailMessage, at: datetime) -> None:
+    def deliver(self, message: EmailMessage, at: datetime, read: bool = False) -> None:
         received = imaplib.Time2Internaldate(at.replace(tzinfo=ZONE))
-        self._check(self.imap.append("INBOX", None, received, message.as_bytes()))
+        self._check(self.imap.append("INBOX", "\\Seen" if read else None, received, message.as_bytes()))
+
+    def unread(self, until: datetime) -> list[EmailMessage]:
+        """Unread messages received by `until`, which are read now."""
+        self._check(self.imap.noop())  # to hear of what has arrived since the last command
+        messages = []
+        for number in self._check(self.imap.search(None, "UNSEEN"))[0].split():
+            data = self._check(self.imap.fetch(number, "(INTERNALDATE BODY.PEEK[])"))
+            header, content = data[0]
+            received = datetime.fromtimestamp(time.mktime(imaplib.Internaldate2tuple(header)))
+            if received <= until:
+                messages.append(email.message_from_bytes(content, policy=policy.default))
+                self._check(self.imap.store(number, "+FLAGS", "\\Seen"))
+        return messages
 
     def mark_read(self, message_id: str) -> None:
         found = self._check(self.imap.search(None, "HEADER", "Message-ID", f'"{message_id}"'))[0].split()
@@ -121,14 +157,30 @@ class Post:
     def __init__(self, enterprise: Enterprise):
         self.writer = Correspondence(enterprise)
         self.purchasing = Mailbox(enterprise.company.purchasing_email)
+        self.suppliers = {s.id: Mailbox(s.email) for s in enterprise.suppliers}
 
     def supplier_wrote(self, data: dict, order: str, at: datetime) -> str:
         message = self.writer.supplier(data, order, at)
         self.purchasing.deliver(message, at)
         return message["Message-ID"]
 
+    def company_wrote(self, supplier: str, order: str, kind: str, at: datetime) -> None:
+        """Kept in the supplier's mailbox as read: the simulation's supplier already knows."""
+        self.suppliers[supplier].deliver(self.writer.company(supplier, order, kind, at), at, read=True)
+
+    def letters(self, until: datetime) -> list[tuple[str, str]]:
+        """(supplier, order number) for every order the unread mail to a supplier speaks of."""
+        found = []
+        for supplier, mailbox in self.suppliers.items():
+            for message in mailbox.unread(until):
+                body = message.get_body(("plain", "html"))
+                text = f"{message['Subject']}\n{body.get_content() if body else ''}"
+                found += [(supplier, order) for order in dict.fromkeys(ORDER_NUMBER.findall(text))]
+        return found
+
     def read(self, message_id: str) -> None:
         self.purchasing.mark_read(message_id)
 
     def empty(self) -> None:
-        self.purchasing.empty()
+        for mailbox in [self.purchasing, *self.suppliers.values()]:
+            mailbox.empty()

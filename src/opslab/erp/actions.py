@@ -403,6 +403,26 @@ class Books:
             sorted(lines),
         )
 
+    def order_state(self, name: str, supplier: str | None = None) -> tuple[str, dict[str, list[float]]] | None:
+        """Whether an order is open, done or cancelled, and what it still asks for; None if there is no such order.
+
+        A draft is not an order yet. With `supplier`, another supplier's order counts as none.
+        """
+        order = self.erp.get("Purchase Order", name)
+        if not order or order["docstatus"] == 0:
+            return None
+        if supplier and order["supplier"] != self.suppliers[supplier].name:
+            return None
+        if order["docstatus"] == 2 or order["status"] == "Closed":
+            return "cancelled", {}
+        lines: dict[str, list[float]] = {}
+        for row in order["items"]:
+            open_qty = round(row["qty"] - row["received_qty"], 6)
+            if row["item_code"] in self.parts and open_qty > 0:
+                qty = lines.get(row["item_code"], [0])[0]
+                lines[row["item_code"]] = [qty + open_qty, row["rate"]]
+        return "open" if lines else "done", lines
+
     def close_order(self, purchase_order: str) -> None:
         """Refused units will never be billed, so the order would wait for that invoice for ever."""
         self.erp.call(f"{BUYING}.update_status", status="Closed", name=purchase_order)

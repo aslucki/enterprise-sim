@@ -76,7 +76,7 @@ def systems(reset: bool, log=print) -> None:
         shutil.rmtree(FOLDER, ignore_errors=True)  # the history that was booked there
         wait("ERPNext", Client)
     log("starting mail, OpenMES, the historian and SCADA")
-    _run("mail", "docker", "compose", "up", "--detach")
+    _run("mail", "docker", "compose", "up", "--detach", "--build")
     wait("the mail server", lambda: Mailbox(load().company.purchasing_email), timeout=120)
     _run("openmes", "sh", "setup.sh")
     _run("historian", "sh", "setup.sh")

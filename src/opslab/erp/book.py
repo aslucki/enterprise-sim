@@ -1,5 +1,7 @@
 """Record each simulation event as it happens: documents in ERPNext, and the mail that arrives."""
 
+from datetime import datetime
+
 from opslab.erp.actions import Books
 from opslab.mail import Post
 from opslab.sim.records import OrderLine, Procurement
@@ -37,6 +39,21 @@ class Booker:
             [OrderLine(cases.get(order, order), part, qty, expected) for order, part, qty, expected in lines],
         )
 
+    def letters(self, until: datetime) -> list[dict]:
+        """Mail the company has sent its suppliers since they last looked, as the orders it speaks of."""
+        cases = {p["order"]: case for case, p in self.purchases.items() if not case.endswith("-B")}
+        letters = []
+        for supplier, name in self.post.letters(until):
+            if order := self.books.order_state(name, supplier):
+                state, lines = order
+                letters.append({"order": cases.get(name, name), "supplier": supplier, "state": state, "lines": lines})
+        return letters
+
+    def open_quantities(self, case: str) -> dict[str, float]:
+        name = self.purchases[case]["order"]
+        state, lines = self.books.order_state(name)
+        return {part: qty for part, (qty, _) in lines.items()} if state == "open" else {}
+
     def remember(self, event: Event, documents: list[str]) -> None:
         """Keep the document names that later events of the same case build on."""
         if not documents:
@@ -55,7 +72,7 @@ class Booker:
                 self.sales[case] = {"order": first, "product": event.data["product"]}
             case "sales invoice issued":
                 self.sales[case]["invoice"] = first
-            case "purchase order sent":
+            case "purchase order sent" | "order received":
                 self.purchases[case] = {"order": first}
             case "goods received":
                 order = self.purchases[event.data.get("order", case)]
@@ -115,6 +132,15 @@ class Booker:
 
             case "purchase order sent":
                 name = books.purchase_order(data["supplier"], data["quantities"], at, data.get("price_factor", 1.0))
+                self.post.company_wrote(data["supplier"], name, "order", at)
+            case "order chased":
+                order = self.purchases[case.removesuffix("-B")]["order"]
+                self.post.company_wrote(data["supplier"], order, "reminder", at)
+                return []
+            case "order received":
+                return [data["order"]]
+            case "order changed" | "order cancelled" | "delivery refused":
+                return []
             case "supplier wrote":
                 order = self.purchases[case.removesuffix("-B")]["order"]
                 return [self.post.supplier_wrote(data, order, at)]

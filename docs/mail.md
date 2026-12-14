@@ -1,30 +1,54 @@
 # Mail
 
-Suppliers write to purchasing. The mail server is Dovecot, run from [infra/mail](../infra/mail/), and purchasing's
-mailbox is `purchasing_email` in [company.yaml](../enterprise/company.yaml).
+Purchasing and suppliers write to each other. The mail server, in [infra/mail](../infra/mail/), is Dovecot for the
+mailboxes and Postfix for sending; every message stays on this machine, whatever its address. Purchasing's address is
+`purchasing_email` in [company.yaml](../enterprise/company.yaml), each supplier's is in
+[supply.yaml](../enterprise/supply.yaml).
+
+## From suppliers
 
 | Message | When it arrives |
 |---|---|
 | Order confirmation: what was ordered and the planned delivery date | The day of the order, or the next working day |
 | New delivery date | Shortly before the goods were due, at once when the supplier has stopped, or a few hours after being asked to hurry |
 | Part delivery: what came, what is still to come and when | With the truck |
+| Cancellation confirmed | After the supplier has read that an order was cancelled |
 
 A message quotes the company's order number from ERPNext and is dated with simulated time. The texts come from fixed
 templates, in English.
 
-## Reading it
+## To suppliers
 
-Any IMAP client will do: server `localhost`, port 1143, no encryption, user `purchasing@herschel-drive.example`,
-password in `infra/mail/.env`. The server listens on this machine only.
+A supplier cannot see ERPNext. It learns of an order only from mail: when it reads a message that quotes a purchase
+order number (`PUR-ORD-2026-00042`), it takes that order as it stands in ERPNext at that moment, as if it were
+attached. Suppliers read at noon and in the afternoon of working days.
 
-## Who reads it
+| What the order shows | What the supplier does |
+|---|---|
+| A submitted order it did not have | Accepts it, confirms, and delivers after its lead time |
+| Other quantities than before | Changes what it will send and confirms |
+| Cancelled or closed | Stops the delivery and confirms |
+| Nothing changed | Answers with the date it expects |
+
+The wording of the message does not matter. A draft order, or another supplier's, is ignored. The simulated buyer
+sends the orders it places and, three working days after a date has passed, a reminder.
+
+If an order is cancelled or reduced and the supplier is not told, the truck still comes, and the warehouse takes no
+more than the order asks for. The rest is sent back and logged as a refused delivery.
+
+## Using the mailboxes
+
+Any mail program will do: IMAP on `localhost` port 1143 and SMTP on port 1025, both without encryption. The user name
+is the address and the password, the same for all, is in `infra/mail/.env`; sending needs none.
+
+## Who reads purchasing's mail
 
 The simulated buyer, morning and afternoon. A message read is marked as read on the server, and a new date in it is
 entered on the order in ERPNext, unless the buyer forgets (see the buyer's figures in [simulation.md](simulation.md)).
 The buyer does not parse the text: they act on the facts the message was written from. A person or program taking over
 the mailbox has only the text.
 
-## What it does not do yet
+## Limits
 
-Nothing is sent from the company, and suppliers do not answer. An order typed in, cancelled or changed by hand in
-ERPNext does not reach the supplier. A new run booked in ERPNext empties the mailbox first.
+Suppliers do not understand what a message says beyond the order number: no questions, negotiation or requested dates.
+They send no invoices by mail. A new run booked in ERPNext empties all mailboxes first.

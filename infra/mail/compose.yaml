@@ -1,5 +1,5 @@
-# The company's mail server: IMAP, reachable from this machine only, so without TLS. Every address has a mailbox
-# and they share the password in .env. Not a production setup.
+# The company's mail: IMAP (Dovecot) for reading and SMTP (Postfix) for sending, both reachable from this machine
+# only. Every address has a mailbox and they share the password in .env; sending needs none. Not a production setup.
 name: opslab-mail
 
 services:
@@ -11,9 +11,16 @@ services:
       USER_PASSWORD: ${MAIL_PASSWORD:?copy .env.example to .env}
     volumes:
       - mail:/srv/vmail
-      - ./plain.conf:/etc/dovecot/conf.d/plain.conf:ro
+      - ./dovecot.conf:/etc/dovecot/conf.d/opslab.conf:ro
     ports:
       - "127.0.0.1:${MAIL_PORT:-1143}:31143"
+
+  smtp:
+    build: postfix
+    restart: on-failure
+    depends_on: [dovecot]
+    ports:
+      - "127.0.0.1:${SMTP_PORT:-1025}:25"
 
 volumes:
   mail:

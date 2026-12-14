@@ -33,7 +33,7 @@ with it whatever you entered by hand in ERPNext or OpenMES.
 | System | Address |
 |---|---|
 | ERPNext | http://localhost:8080 |
-| [Mail](docs/mail.md) | IMAP on localhost:1143 |
+| [Mail](docs/mail.md) | IMAP on localhost:1143, SMTP on localhost:1025 |
 | [OpenMES](docs/mes.md) | http://localhost:8081 |
 | [Historian](docs/historian.md) (Grafana) | http://localhost:3000 |
 | [SCADA](docs/scada.md) (FUXA) | http://localhost:1881 |
@@ -60,7 +60,7 @@ A simulation booked in ERPNext also needs the mail server:
 ```bash
 cd infra/mail
 cp .env.example .env          # set a password
-docker compose up -d
+docker compose up -d --build
 ```
 
 Then load the company (from the repository root):

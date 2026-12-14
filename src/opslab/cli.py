@@ -194,6 +194,7 @@ def main() -> None:
     command.add_argument("--model", default="qwen3-vl-8b", help="with vlm: the name the server knows it by")
     command.add_argument("--url", default="http://127.0.0.1:8090/v1", help="with vlm: an OpenAI-compatible server")
     command.add_argument("--reference", action="store_true", help="with vlm: show a good part beside the image")
+    command.add_argument("--crop", action="store_true", help="first cut each image to the inspected area (crops.yaml)")
     command.add_argument("--label", help="name of the result file (default: from the above)")
     command = commands.add_parser("mes-sync", help="hand a line, its products and open work orders to OpenMES")
     command.add_argument("line", nargs="?", default="L2")
@@ -224,10 +225,16 @@ def main() -> None:
     elif args.command == "inspect":
         label = args.label or ("anomaly-dinov2" if args.method == "anomaly" else
                                args.model + ("-compared" if args.reference else "-alone"))  # fmt: skip
+        label += "-cropped" if args.crop and not args.label else ""
         try:
             from opslab.vision.run import inspect
 
-            print(inspect(args.data, label, args.method, args.model, args.url, args.reference))
+            data = args.data
+            if args.crop:
+                from opslab.vision.crop import cropped
+
+                data = cropped(data, data.with_name(data.name + "-cropped"))
+            print(inspect(data, label, args.method, args.model, args.url, args.reference))
         except ImportError:
             sys.exit("error: the vision libraries are not installed: uv sync --group vision")
         except (ValueError, RuntimeError, OSError, httpx.TransportError) as error:

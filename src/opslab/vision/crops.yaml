@@ -1,0 +1,8 @@
+# Where an inspection camera would be aimed in each category: [left, top, right, bottom] as shares of the image.
+# Chosen on good training images only, before the cropped images were scored; not to be tuned on test images.
+# underbody_pipes is left whole: a loose pipe can hang anywhere over the platform.
+engine_wiring: [0.15, 0.15, 0.80, 0.85]
+pipe_clip: [0.10, 0.45, 0.65, 0.90]
+pipe_staple: [0.30, 0.35, 0.75, 0.80]
+tank_screw: [0.62, 0.18, 0.98, 0.60]
+underbody_screw: [0.28, 0.36, 0.68, 0.68]

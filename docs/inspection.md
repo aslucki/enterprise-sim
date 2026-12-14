@@ -26,6 +26,9 @@ uv run opslab inspect vlm                                # add --reference for t
 docker compose -f infra/vlm/compose.yaml down
 ```
 
+`--crop` first cuts each image to where a camera would be aimed (`src/opslab/vision/crops.yaml`, chosen on good
+images) and enlarges it.
+
 ## Figures
 
 Per category and averaged: AUROC (0.5 is guessing), the share of defects missed when 1 %, 5 % or 10 % of good parts

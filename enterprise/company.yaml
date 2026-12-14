@@ -3,6 +3,8 @@ name: Herschel Drive Systems
 country: PL
 # Prices and targets are in this currency. The books are kept in PLN.
 currency: EUR
+# Where suppliers write. All addresses are invented.
+purchasing_email: purchasing@herschel-drive.example
 working_days_per_year: 250
 hours_per_shift: 7.5
 

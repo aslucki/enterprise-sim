@@ -8,9 +8,9 @@ def test_erpnext_passwords_are_written_once_and_the_rest_of_the_example_is_kept(
     (tmp_path / "erpnext").mkdir()
     (tmp_path / "erpnext" / ".env.example").write_text("# comment\nDB_ROOT_PASSWORD=\nADMIN_PASSWORD=\nERP_PORT=8080\n")
 
-    up._erp_passwords()
+    up._passwords("erpnext")
     first = (tmp_path / "erpnext" / ".env").read_text()
-    up._erp_passwords()
+    up._passwords("erpnext")
 
     env = dict(line.split("=", 1) for line in first.splitlines()[1:])
     assert (tmp_path / "erpnext" / ".env").read_text() == first

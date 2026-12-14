@@ -12,6 +12,7 @@ import psycopg
 from opslab import factory, historian, scada
 from opslab.advance import FOLDER
 from opslab.erp.client import Client, ErpError
+from opslab.mail import Mailbox
 from opslab.mes.client import Mes, MesError
 from opslab.profile import load
 
@@ -23,12 +24,12 @@ def _run(stack: str, *command: str) -> None:
     subprocess.run(command, cwd=INFRA / stack, check=True)
 
 
-def _erp_passwords() -> None:
-    """OpenMES and the historian write their own in setup.sh. ERPNext's are written here, once."""
-    env = INFRA / "erpnext" / ".env"
+def _passwords(stack: str) -> None:
+    """OpenMES and the historian write their own in setup.sh. ERPNext's and the mail server's are written here, once."""
+    env = INFRA / stack / ".env"
     if env.exists():
         return
-    lines = (INFRA / "erpnext" / ".env.example").read_text().splitlines()
+    lines = (INFRA / stack / ".env.example").read_text().splitlines()
     env.touch(mode=0o600)
     env.write_text("".join(f"{x}Lab-{secrets.token_hex(8)}\n" if x.endswith("PASSWORD=") else f"{x}\n" for x in lines))
 
@@ -57,22 +58,26 @@ def wait(name: str, attempt, timeout: float = 600, pause: float = 3) -> None:
 
 
 def systems(reset: bool, log=print) -> None:
-    """ERPNext, OpenMES, the historian and SCADA, running and answering; with `reset`, empty."""
+    """ERPNext, mail, OpenMES, the historian and SCADA, running and answering; with `reset`, empty."""
     if not shutil.which("docker"):
         raise RuntimeError("Docker is needed: see README.md")
-    _erp_passwords()
+    _passwords("erpnext")
+    _passwords("mail")
     log("starting ERPNext (the first time takes some minutes)")
     _run("erpnext", "docker", "compose", "up", "--detach")
     wait("ERPNext", Client)
     if reset:
-        log("emptying ERPNext, OpenMES, the historian and SCADA")
+        log("emptying ERPNext, mail, OpenMES, the historian and SCADA")
         _run("erpnext", "sh", "reset.sh")
+        _run("mail", "docker", "compose", "down", "--volumes")
         _empty("openmes")
         _empty("historian")
         _run("scada", "docker", "compose", "down", "--volumes")
         shutil.rmtree(FOLDER, ignore_errors=True)  # the history that was booked there
         wait("ERPNext", Client)
-    log("starting OpenMES, the historian and SCADA")
+    log("starting mail, OpenMES, the historian and SCADA")
+    _run("mail", "docker", "compose", "up", "--detach")
+    wait("the mail server", lambda: Mailbox(load().company.purchasing_email), timeout=120)
     _run("openmes", "sh", "setup.sh")
     _run("historian", "sh", "setup.sh")
     _run("scada", "docker", "compose", "up", "--detach", "--build")

@@ -33,6 +33,7 @@ with it whatever you entered by hand in ERPNext or OpenMES.
 | System | Address |
 |---|---|
 | ERPNext | http://localhost:8080 |
+| [Mail](docs/mail.md) | IMAP on localhost:1143 |
 | [OpenMES](docs/mes.md) | http://localhost:8081 |
 | [Historian](docs/historian.md) (Grafana) | http://localhost:3000 |
 | [SCADA](docs/scada.md) (FUXA) | http://localhost:1881 |
@@ -53,6 +54,14 @@ docker compose up -d
 Open http://localhost:8080 and log in as `Administrator` with `ADMIN_PASSWORD`. It is reachable from this
 machine only and does not start again by itself after a reboot. `docker compose down` stops it and keeps the
 data; adding `-v` deletes the data.
+
+A simulation booked in ERPNext also needs the mail server:
+
+```bash
+cd infra/mail
+cp .env.example .env          # set a password
+docker compose up -d
+```
 
 Then load the company (from the repository root):
 
@@ -106,10 +115,12 @@ An operator's screen for the 3D line with alarms, in FUXA: see [docs/scada.md](d
 | [enterprise/](enterprise/) | Master data: organization, lines, products, parts, suppliers, customers, chart of accounts |
 | [docs/company.md](docs/company.md) | The company and the operating tensions built into it |
 | [docs/processes.md](docs/processes.md) | Core business processes, ownership and measures |
+| [docs/mail.md](docs/mail.md) | What suppliers write, and where to read it |
 | [docs/simulation.md](docs/simulation.md) | How the simulation behaves, its event log and limits |
 | [docs/baseline.md](docs/baseline.md) | How the company does today, and what each decision would change |
 | [docs/inspection.md](docs/inspection.md) | Experiment: finding defects in photographs of parts |
 | [infra/erpnext/](infra/erpnext/) | Local ERPNext |
+| [infra/mail/](infra/mail/) | Local mail server |
 | [infra/vlm/](infra/vlm/) | Local vision-language model |
 | [reference/](reference/) | External reference data |
 | [scenarios/](scenarios/) | What goes wrong and which rules the company follows |

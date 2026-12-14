@@ -106,6 +106,7 @@ class World:
                 "complaints",
                 "actions",
                 "logistics",
+                "mail",
             ]
         } | {line.id: random.Random(f"{seed}-{line.id}") for line in enterprise.lines}
         self.emit_event = emit
@@ -950,6 +951,7 @@ class World:
         delivery = Delivery(case, case, supplier_id, sent, factor, promised, promised,
                             self.moment(arrival, 7, 180), missing, days)  # fmt: skip
         self.expect(delivery)
+        self.confirm(delivery, quantities)
         if arrival > promised:
             # Suppliers say they will be late shortly before the goods were due, and at once when they have stopped.
             told = working_day_from(promised - timedelta(days=10))
@@ -957,7 +959,29 @@ class World:
                 if outage.supplier == supplier_id and arrival > outage.end:
                     told = min(told, working_day_from(outage.start))
             told = max(told, working_day_from(self.now.date() + timedelta(days=1)))
-            self.later(self.moment(told, 10), lambda: self.delayed(delivery, arrival))
+            moment = self.moment(told, 10)
+            # The message is in the mailbox a while before anyone enters the new date.
+            written = moment - timedelta(minutes=self.chance["mail"].randrange(10, 120))
+            self.later(written, lambda: self.announce_delay(delivery, arrival))
+            self.later(moment, lambda: self.delayed(delivery, arrival))
+
+    def supplier_wrote(self, case: str, supplier_id: str, kind: str, **facts) -> None:
+        self.emit("supplier wrote", case, "supplier", supplier=supplier_id, kind=kind, **facts)
+
+    def confirm(self, delivery: Delivery, quantities: dict[str, int]) -> None:
+        """The supplier answers an order within the day, with the date it was given by its own lead time."""
+        moment = self.moment(working_day_from(self.now.date()), 11, 240, "mail")
+        promised = delivery.promised
+        self.later(
+            max(moment, self.now + timedelta(hours=1)),
+            lambda: self.supplier_wrote(
+                delivery.id, delivery.supplier, "confirmation", quantities=quantities, expected=promised
+            ),
+        )
+
+    def announce_delay(self, delivery: Delivery, day: date) -> None:
+        if delivery.id in self.open_deliveries and not delivery.expedited:
+            self.supplier_wrote(delivery.id, delivery.supplier, "new date", expected=day)
 
     def delayed(self, delivery: Delivery, day: date) -> None:
         if delivery.id in self.open_deliveries and not delivery.expedited:
@@ -984,6 +1008,11 @@ class World:
         late = max(0, (arrived.date() - delivery.promised).days)
         value = sum(qty * self.parts[part].price * delivery.factor for part, qty in quantities.items())
         payable = value * (1 + DOMESTIC_VAT if supplier.country == "PL" else 1)
+        rest_expected = None
+        if delivery.missing:
+            rest_expected = working_day_from(arrived.date() + timedelta(days=delivery.missing_days))
+            self.supplier_wrote(case, supplier_id, "part delivery", delivered=quantities,
+                                outstanding=delivery.missing, expected=rest_expected)  # fmt: skip
 
         def inspect(arrived: datetime, late: int):
             nonlocal value, payable
@@ -1016,10 +1045,10 @@ class World:
             if delivery.order != case or delivery.missing:
                 data |= {"delivered": quantities, "more": bool(delivery.missing)}
             if delivery.missing:
-                day = working_day_from(self.now.date() + timedelta(days=delivery.missing_days))
-                data["rest_expected"] = day
+                data["rest_expected"] = rest_expected
             self.emit("goods received", case, "logistics", **data)
             if delivery.missing:
+                day = rest_expected
                 self.expect(Delivery(f"{case}-B", case, supplier_id, delivery.missing, delivery.factor,
                                      delivery.promised, day, self.moment(day, 7, 180)))  # fmt: skip
             for part, qty in rejected.items():
@@ -1098,6 +1127,8 @@ class World:
         self.expect(delivery)
         self.emit("delivery expedited", delivery.id, "procurement", supplier=supplier.id, expected=day,
                   cost=round(cost, 2))  # fmt: skip
+        answered = self.now + timedelta(minutes=self.chance["mail"].randrange(60, 180))
+        self.later(answered, lambda: self.supplier_wrote(delivery.id, supplier.id, "new date", expected=day))
         return True
 
     def buy_elsewhere(self, part, use: float, out: int, next_due: int | None) -> None:

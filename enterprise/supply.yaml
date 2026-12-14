@@ -1,16 +1,16 @@
 # on_time is the share of deliveries arriving as promised. Express transport saves some days of a delivery and costs
 # a share of its value. A few parts have a second source: dearer, used when the first one would leave a line waiting.
 suppliers:
-  - {id: S01, name: Lingang Micromotor, country: CN, lead_time_days: 70, on_time: 0.82, payment_days: 30, express_saves_days: 25, express_premium: 0.2}
-  - {id: S02, name: Hanse Magnetics, country: DE, lead_time_days: 56, on_time: 0.85, payment_days: 45, express_saves_days: 3, express_premium: 0.06}
-  - {id: S03, name: Polimer Precision, country: PL, lead_time_days: 14, on_time: 0.95, payment_days: 60, express_saves_days: 2, express_premium: 0.04}
-  - {id: S04, name: Moravia Castings, country: CZ, lead_time_days: 28, on_time: 0.90, payment_days: 60, express_saves_days: 2, express_premium: 0.05}
-  - {id: S05, name: Baltic Electronics, country: LT, lead_time_days: 42, on_time: 0.88, payment_days: 45, express_saves_days: 3, express_premium: 0.06}
-  - {id: S06, name: Silesia Wire and Harness, country: PL, lead_time_days: 10, on_time: 0.96, payment_days: 45, express_saves_days: 2, express_premium: 0.04}
-  - {id: S07, name: Valmet Machining Parts, country: IT, lead_time_days: 35, on_time: 0.87, payment_days: 60, express_saves_days: 4, express_premium: 0.07}
-  - {id: S08, name: Karpaty Components, country: SK, lead_time_days: 21, on_time: 0.93, payment_days: 45, express_saves_days: 2, express_premium: 0.05}
-  - {id: S09, name: Nidda Antriebe, country: DE, lead_time_days: 21, on_time: 0.92, payment_days: 45, express_saves_days: 3, express_premium: 0.06}
-  - {id: S10, name: Warta Elektronik, country: PL, lead_time_days: 14, on_time: 0.93, payment_days: 45, express_saves_days: 2, express_premium: 0.04}
+  - {id: S01, name: Lingang Micromotor, email: sales@lingang-micromotor.example, country: CN, lead_time_days: 70, on_time: 0.82, payment_days: 30, express_saves_days: 25, express_premium: 0.2}
+  - {id: S02, name: Hanse Magnetics, email: sales@hanse-magnetics.example, country: DE, lead_time_days: 56, on_time: 0.85, payment_days: 45, express_saves_days: 3, express_premium: 0.06}
+  - {id: S03, name: Polimer Precision, email: sales@polimer-precision.example, country: PL, lead_time_days: 14, on_time: 0.95, payment_days: 60, express_saves_days: 2, express_premium: 0.04}
+  - {id: S04, name: Moravia Castings, email: sales@moravia-castings.example, country: CZ, lead_time_days: 28, on_time: 0.90, payment_days: 60, express_saves_days: 2, express_premium: 0.05}
+  - {id: S05, name: Baltic Electronics, email: sales@baltic-electronics.example, country: LT, lead_time_days: 42, on_time: 0.88, payment_days: 45, express_saves_days: 3, express_premium: 0.06}
+  - {id: S06, name: Silesia Wire and Harness, email: sales@silesia-wire-and-harness.example, country: PL, lead_time_days: 10, on_time: 0.96, payment_days: 45, express_saves_days: 2, express_premium: 0.04}
+  - {id: S07, name: Valmet Machining Parts, email: sales@valmet-machining-parts.example, country: IT, lead_time_days: 35, on_time: 0.87, payment_days: 60, express_saves_days: 4, express_premium: 0.07}
+  - {id: S08, name: Karpaty Components, email: sales@karpaty-components.example, country: SK, lead_time_days: 21, on_time: 0.93, payment_days: 45, express_saves_days: 2, express_premium: 0.05}
+  - {id: S09, name: Nidda Antriebe, email: sales@nidda-antriebe.example, country: DE, lead_time_days: 21, on_time: 0.92, payment_days: 45, express_saves_days: 3, express_premium: 0.06}
+  - {id: S10, name: Warta Elektronik, email: sales@warta-elektronik.example, country: PL, lead_time_days: 14, on_time: 0.93, payment_days: 45, express_saves_days: 2, express_premium: 0.04}
 
 parts:
   - {id: motor-micro, name: DC micro motor, unit: pcs, price: 1.90, supplier: S01, second: {supplier: S09, price_factor: 1.3}}

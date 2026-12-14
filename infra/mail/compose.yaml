@@ -1,0 +1,19 @@
+# The company's mail server: IMAP, reachable from this machine only, so without TLS. Every address has a mailbox
+# and they share the password in .env. Not a production setup.
+name: opslab-mail
+
+services:
+  dovecot:
+    # 2.4.5
+    image: dovecot/dovecot@sha256:2564985c2ab4ed7e6390256ce6ecbe771c9a346241bc9e56f7d10585c7b51aa4
+    restart: on-failure
+    environment:
+      USER_PASSWORD: ${MAIL_PASSWORD:?copy .env.example to .env}
+    volumes:
+      - mail:/srv/vmail
+      - ./plain.conf:/etc/dovecot/conf.d/plain.conf:ro
+    ports:
+      - "127.0.0.1:${MAIL_PORT:-1143}:31143"
+
+volumes:
+  mail:

@@ -63,6 +63,7 @@ class Company(Record):
     name: str
     country: str
     currency: str
+    purchasing_email: str
     working_days_per_year: int
     hours_per_shift: float
     targets: Targets
@@ -118,6 +119,7 @@ class Product(Record):
 class Supplier(Record):
     id: str
     name: str
+    email: str
     country: str
     lead_time_days: int
     on_time: float = Field(ge=0, le=1)

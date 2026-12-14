@@ -13,6 +13,7 @@ from opslab.erp.actions import Books
 from opslab.erp.book import Booker
 from opslab.erp.client import Client, ErpError
 from opslab.erp.load import Loader
+from opslab.mail import Post
 from opslab.mes import sync
 from opslab.mes.client import Mes, MesError
 from opslab.profile import DEFAULT_PATH, Enterprise, load
@@ -94,7 +95,11 @@ def run_simulation(args) -> None:
         if books.has_postings():
             raise RuntimeError("ERPNext already has postings: run infra/erpnext/reset.sh and load-erp first")
     print(f"scenario {scenario.name}, seed {args.seed}, 2026-01-01 to {until}")
-    book = Booker(books) if books else None
+    book = None
+    if books:
+        post = Post(enterprise)
+        post.empty()  # a new history: mail of an earlier one would contradict it
+        book = Booker(books, post)
     run = simulate(enterprise, until, args.seed, scenario, book=book, stop=moment(until))
     print("\n" + report(run, until))
     if books:
@@ -155,6 +160,7 @@ def company_up(args) -> None:
     print("  OpenMES    http://localhost:8081   admin, password in infra/openmes/.env")
     print("  historian  http://localhost:3000   admin, password in infra/historian/.env")
     print("  SCADA      http://localhost:1881   no login")
+    print(f"  mail       IMAP localhost:1143     {enterprise.company.purchasing_email}, password in infra/mail/.env")
     print("Next: `uv run opslab line L2 --live` makes units on the 3D line (needs Open Industry Project).")
 
 

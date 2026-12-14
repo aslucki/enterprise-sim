@@ -1,13 +1,15 @@
-"""Record each simulation event in ERPNext as it happens."""
+"""Record each simulation event as it happens: documents in ERPNext, and the mail that arrives."""
 
 from opslab.erp.actions import Books
+from opslab.mail import Post
 from opslab.sim.records import OrderLine, Procurement
 from opslab.sim.world import NCR_SCRAP_SHARE, Event
 
 
 class Booker:
-    def __init__(self, books: Books):
+    def __init__(self, books: Books, post: Post):
         self.books = books
+        self.post = post
         self.sales: dict[str, dict] = {}
         self.purchases: dict[str, dict] = {}
         self.work: dict[str, str] = {}
@@ -110,6 +112,9 @@ class Booker:
 
             case "purchase order sent":
                 name = books.purchase_order(data["supplier"], data["quantities"], at, data.get("price_factor", 1.0))
+            case "supplier wrote":
+                order = self.purchases[case.removesuffix("-B")]["order"]
+                return [self.post.supplier_wrote(data, order, at)]
             case "goods received":
                 order = self.purchases[data.get("order", case)]["order"]
                 documents = books.receive(order, data["rejected"], at, data.get("delivered"))

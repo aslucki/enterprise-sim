@@ -39,7 +39,8 @@ still need, and what each purchase order still has to bring and when. In a booke
 change made there by hand changes what the company does. Move a delivery date out, and the shortage check may turn to
 a second supplier. The goods themselves arrive when the supplier sends them, whatever the order says.
 
-A supplier's new date is written on the order in ERPNext. Each reading is kept in `data/runs/erp/readings.jsonl`, and a
+Suppliers also [write](mail.md): they confirm orders, announce new dates and say when a delivery is incomplete. Nobody
+reads the mail yet: a supplier's new date is still written on the order in ERPNext on its own. Each reading is kept in `data/runs/erp/readings.jsonl`, and a
 replay uses it instead of reading again. Other departments still work from the simulation's own books, and so does
 forecasting. Cancelling an order or changing its quantity by hand is not supported yet: the supplier does not hear of
 it, and booking the delivery may fail. Runs without ERPNext have no records to differ from.

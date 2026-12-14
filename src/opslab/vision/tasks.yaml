@@ -1,3 +1,15 @@
-# What the inspector is told to check in each category, written from the dataset's description and the good images
-# only, before any model was scored. Filled in once the images are here.
-{}
+# What the inspector is told to check in each category, written from the dataset's description and the good training
+# images only, before any model was scored. Not to be tuned on test images.
+engine_wiring: >
+  Three cables (orange, yellow and green) run past an engine. All must be held inside the two metal clips, and a blue
+  cable tie must wrap them between the two clips. Nothing else should be on the assembly.
+pipe_clip: >
+  A thin black pipe must be clipped into the small metal staple just above the brake wheel.
+pipe_staple: >
+  A black pipe must be held by the metal staple to the upper left of the brake wheel.
+tank_screw: >
+  A white screw must sit on its nut, through the hole in the fuel tank's edge.
+underbody_pipes: >
+  A yellow lifting platform carries a car. No pipes, hoses or other loose parts may hang down to it or touch it.
+underbody_screw: >
+  Two screws must be fitted to the metal plate: two bright round heads side by side near the middle of the image.

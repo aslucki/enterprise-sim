@@ -77,3 +77,16 @@ uncropped figure in brackets.
 - Ranking well is not yet catching defects: with 5 % of good parts thrown out, about half of the defects still pass.
 - Qwen still answers "defect" for nearly every good part (94 % alone, 98 % beside a good part).
 - Crops were chosen on good images and are kept as first set.
+
+## What makes a category easy or hard
+
+- `underbody_pipes`: the defect adds something, a dark pipe across a bright yellow platform.
+- `underbody_screw`: the same framing every time on a flat, dull background; a bright dot is there or not. Only 18
+  defective images, so its figures are rough.
+- Size of the defect alone does not explain it: the missing screw marks about the same share of the picture on the
+  tank as on the underbody, but the tank scene is busy and overexposed.
+- Not tested: the detector matches each patch against patches from anywhere in the good images, so a missing part can
+  pass when what it leaves behind looks like something seen elsewhere.
+
+All variants are scored on the same test images, so that they stay comparable. Choosing among variants by these
+figures makes the best of them look somewhat better than it would on new images.

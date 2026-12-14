@@ -56,3 +56,24 @@ All 2,399 test images, 878 of them defective. AUROC; 0.5 is guessing.
   Only its P(yes), with a threshold set afterwards, tells anything.
 - One fixed prompt per category and one reference image; neither was tuned. The detector is a plain version at one
   image size.
+
+## Cropped (2026-12-14)
+
+The same images cut to the inspected area and enlarged (`--crop`); `underbody_pipes` is left whole. AUROC, with the
+uncropped figure in brackets.
+
+| Category | DINOv2 detector | Qwen3-VL-8B, image alone | Qwen3-VL-8B, beside a good part |
+|---|---|---|---|
+| engine_wiring | 0.75 (0.70) | 0.60 (0.51) | 0.67 (0.53) |
+| pipe_clip | 0.79 (0.57) | 0.69 (0.52) | 0.50 (0.55) |
+| pipe_staple | 0.96 (0.62) | 0.43 (0.31) | 0.87 (0.71) |
+| tank_screw | 0.86 (0.55) | 0.74 (0.51) | 0.90 (0.67) |
+| underbody_pipes | 0.99 (0.99) | 0.98 (0.98) | 1.00 (1.00) |
+| underbody_screw | 0.94 (0.75) | 1.00 (0.96) | 1.00 (0.98) |
+| average | 0.88 (0.70) | 0.74 (0.63) | 0.82 (0.74) |
+| defects missed, 5 % of good parts rejected | 57 % (75 %) | 59 % (68 %) | 48 % (66 %) |
+
+- The detector now ranks best on average, at about 0.05 s an image against Qwen's 0.12 s.
+- Ranking well is not yet catching defects: with 5 % of good parts thrown out, about half of the defects still pass.
+- Qwen still answers "defect" for nearly every good part (94 % alone, 98 % beside a good part).
+- Crops were chosen on good images and are kept as first set.

@@ -39,7 +39,7 @@ def test_events_are_in_time_order_and_each_case_follows_its_process(run):
     steps: dict[str, list[str]] = {}
     for event in events:
         # News about a delivery on its way can come at any point before it arrives, or not at all.
-        if event.activity not in ("delivery delayed", "delivery expedited", "supplier wrote"):
+        if event.activity not in ("delivery expedited", "supplier wrote", "mail read", "delivery date entered"):
             steps.setdefault(event.case, []).append(event.activity)
     processes = {
         "SO": ["sales order received", "goods shipped", "sales invoice issued", "customer paid"],

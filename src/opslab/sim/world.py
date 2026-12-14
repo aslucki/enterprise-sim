@@ -11,6 +11,7 @@ import simpy
 from opslab import economics, measure, rates
 from opslab.profile import Enterprise, Line, Station
 from opslab.sim import policy, problems, sales
+from opslab.sim.buyer import Message
 from opslab.sim.calendar import is_working_day, months, schedule, working_day_from
 from opslab.sim.finance import Finance
 from opslab.sim.handover import Handover
@@ -60,7 +61,7 @@ class WorkOrder:
 
 @dataclass
 class Delivery:
-    """Goods on their way, as far as the company knows: `expected` is what the supplier last said."""
+    """Goods on their way."""
 
     id: str
     order: str  # the purchase order; a short delivery's remainder has its own id
@@ -68,11 +69,15 @@ class Delivery:
     quantities: dict[str, float]
     factor: float  # price against the part's list price
     promised: date
-    expected: date
+    expected: date  # the supplier's latest word
     arrival: datetime
     missing: dict[str, float] = field(default_factory=dict)  # will follow, without having been announced
     missing_days: int = 0
     expedited: bool = False
+    recorded: date | None = None  # the date on our order, which lags behind the supplier until someone enters it
+
+    def __post_init__(self):
+        self.recorded = self.recorded or self.expected
 
 
 class World:
@@ -107,6 +112,7 @@ class World:
                 "actions",
                 "logistics",
                 "mail",
+                "buyer",
             ]
         } | {line.id: random.Random(f"{seed}-{line.id}") for line in enterprise.lines}
         self.emit_event = emit
@@ -189,6 +195,8 @@ class World:
             self.money.limit = self.scenario.finance.overdraft_limit
         self.open_deliveries: dict[str, Delivery] = {}
         self.unloading: dict[str, Delivery] = {}  # arrived, not yet counted into stock
+        self.inbox: list[Message] = []  # what suppliers wrote and the buyer has not read yet
+        self.mail_done: Counter = Counter()  # messages read, by day
         self.held = Counter()  # decided, not yet ordered
         self.freight_due = 0.0
         self.claims_due = 0.0
@@ -245,6 +253,9 @@ class World:
         self.env.process(self.demand())
         self.env.process(self.enquiries())
         self.env.process(self.price_reviews())
+        # The buyer goes through the mail in the morning and in the afternoon.
+        for hour in (10, 15):
+            self.env.process(self.daily(hour, self.read_mail))
         if self.scenario.policy.expedite or self.scenario.policy.second_source:
             self.env.process(self.daily(8, self.watch_supply))
         self.env.process(self.daily(5, self.plan_production))
@@ -279,7 +290,7 @@ class World:
         monday = self.now.date()
         sales_ahead = [sum(qty * self.products[p].price for p, qty in wanted.items()) for _, wanted in self.schedule]
         on_order = [
-            (d.expected + timedelta(days=self.suppliers[d.supplier].payment_days),
+            (d.recorded + timedelta(days=self.suppliers[d.supplier].payment_days),
              sum(qty * self.parts[p].price * d.factor for p, qty in d.quantities.items()))
             for d in self.open_deliveries.values()
         ]  # fmt: skip
@@ -887,7 +898,7 @@ class World:
             for part, per_unit in self.products[work.product].bom.items():
                 reserved[part] += per_unit * work.qty
         lines = [
-            OrderLine(d.order, part, d.quantities.get(part, 0) + d.missing.get(part, 0), d.expected)
+            OrderLine(d.order, part, d.quantities.get(part, 0) + d.missing.get(part, 0), d.recorded)
             for d in (self.open_deliveries | self.unloading).values()
             for part in d.quantities | d.missing
         ]
@@ -963,10 +974,61 @@ class World:
             # The message is in the mailbox a while before anyone enters the new date.
             written = moment - timedelta(minutes=self.chance["mail"].randrange(10, 120))
             self.later(written, lambda: self.announce_delay(delivery, arrival))
-            self.later(moment, lambda: self.delayed(delivery, arrival))
 
     def supplier_wrote(self, case: str, supplier_id: str, kind: str, **facts) -> None:
         self.emit("supplier wrote", case, "supplier", supplier=supplier_id, kind=kind, **facts)
+        rules, chance = self.scenario.policy, self.chance["buyer"]
+        # Both are drawn for every message, so that a more careful buyer meets the same ones.
+        late, overlooked = chance.random(), chance.random()
+        days = chance.randint(*rules.mail_late_days)
+        due = self.now.date()
+        for _ in range(days if late < rules.mail_late else 0):
+            due = working_day_from(due + timedelta(days=1))
+        self.inbox.append(
+            Message(
+                case,
+                case.removesuffix("-B"),
+                supplier_id,
+                kind,
+                self.now,
+                facts.get("expected"),
+                due,
+                overlooked < rules.mail_overlooked,
+            )
+        )
+
+    def read_mail(self) -> None:
+        """Oldest first, up to the day's limit. A short-handed office gets through less."""
+        today = self.now.date()
+        limit = max(1, round(self.scenario.policy.mail_per_day * self.cover["procurement"]))
+        waiting = [m for m in self.inbox if m.due <= today][: max(0, limit - self.mail_done[today])]
+        self.mail_done[today] += len(waiting)
+        for message in waiting:
+            self.inbox.remove(message)
+        if waiting:
+            self.env.process(self.handle_mail(waiting))
+
+    def handle_mail(self, messages: list[Message]):
+        chance = self.chance["buyer"]
+        for message in messages:
+            yield self.env.timeout(chance.randrange(3, 10))
+            self.emit("mail read", message.case, "procurement", supplier=message.supplier, kind=message.kind,
+                      written=message.written, overlooked=message.overlooked)  # fmt: skip
+            # A confirmation repeats the date the order already has.
+            if message.overlooked or message.kind == "confirmation":
+                continue
+            yield self.env.timeout(chance.randrange(2, 6))
+            self.enter_date(message)
+
+    def enter_date(self, message: Message) -> None:
+        """Put the supplier's date on the order, if it still has something to bring."""
+        if not any(line.order == message.order for line in self.procurement_records().lines):
+            return
+        for delivery in (self.open_deliveries | self.unloading).values():
+            if delivery.order == message.order:
+                delivery.recorded = message.expected
+        self.emit("delivery date entered", message.case, "procurement", supplier=message.supplier,
+                  expected=message.expected)  # fmt: skip
 
     def confirm(self, delivery: Delivery, quantities: dict[str, int]) -> None:
         """The supplier answers an order within the day, with the date it was given by its own lead time."""
@@ -981,12 +1043,8 @@ class World:
 
     def announce_delay(self, delivery: Delivery, day: date) -> None:
         if delivery.id in self.open_deliveries and not delivery.expedited:
-            self.supplier_wrote(delivery.id, delivery.supplier, "new date", expected=day)
-
-    def delayed(self, delivery: Delivery, day: date) -> None:
-        if delivery.id in self.open_deliveries and not delivery.expedited:
             delivery.expected = day
-            self.emit("delivery delayed", delivery.id, "procurement", supplier=delivery.supplier, expected=day)
+            self.supplier_wrote(delivery.id, delivery.supplier, "new date", expected=day)
 
     def expect(self, delivery: Delivery) -> None:
         """Have the goods arrive; a delivery moved since is left to the later call."""
@@ -1044,13 +1102,12 @@ class World:
                 data["order"] = delivery.order
             if delivery.order != case or delivery.missing:
                 data |= {"delivered": quantities, "more": bool(delivery.missing)}
-            if delivery.missing:
-                data["rest_expected"] = rest_expected
             self.emit("goods received", case, "logistics", **data)
             if delivery.missing:
                 day = rest_expected
                 self.expect(Delivery(f"{case}-B", case, supplier_id, delivery.missing, delivery.factor,
-                                     delivery.promised, day, self.moment(day, 7, 180)))  # fmt: skip
+                                     delivery.promised, day, self.moment(day, 7, 180),
+                                     recorded=delivery.recorded))  # fmt: skip
             for part, qty in rejected.items():
                 self.nonconformity("incoming inspection", case, part, qty, [], supplier_id, supplier=supplier.name)
             # The invoice travels with the goods: ERPNext wants one exchange rate for receipt and invoice.

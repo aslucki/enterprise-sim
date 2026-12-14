@@ -1,0 +1,5 @@
+# Baseline, with a buyer who leaves a third of the messages for later and forgets one in five.
+extends: baseline
+policy:
+  mail_late: 0.33
+  mail_overlooked: 0.2

@@ -22,6 +22,8 @@ DECISIONS = [
     ("no-corrective-actions", "baseline"),
     ("motor-crisis-no-reaction", "motor-crisis"),
     ("motor-crisis-buffered", "motor-crisis"),
+    ("careless-buyer", "baseline"),
+    ("motor-crisis-unread", "motor-crisis"),
 ]
 CONDITIONS = ["calm", "motor-crisis", "labour-shortage", "tight-cash", "l2-no-jams"]
 

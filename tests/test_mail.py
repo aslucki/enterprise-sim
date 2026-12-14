@@ -22,7 +22,7 @@ def test_suppliers_confirm_orders_and_announce_delays_and_part_deliveries(events
     written = {(e.case, e.data["kind"]) for e in events if e.activity == "supplier wrote"}
     ordered = [e for e in events if e.activity == "purchase order sent" and e.time.date() < date(2026, 11, 30)]
     assert ordered and all((e.case, "confirmation") in written for e in ordered)
-    assert all((e.case, "new date") in written for e in events if e.activity == "delivery delayed")
+    assert all((e.case, "new date") in written for e in events if e.activity == "delivery expedited")
     short = [e for e in events if e.activity == "goods received" and e.data.get("more")]
     assert short and all((e.case, "part delivery") in written for e in short)
 

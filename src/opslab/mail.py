@@ -101,6 +101,11 @@ class Mailbox:
         received = imaplib.Time2Internaldate(at.replace(tzinfo=ZONE))
         self._check(self.imap.append("INBOX", None, received, message.as_bytes()))
 
+    def mark_read(self, message_id: str) -> None:
+        found = self._check(self.imap.search(None, "HEADER", "Message-ID", f'"{message_id}"'))[0].split()
+        for number in found:
+            self._check(self.imap.store(number, "+FLAGS", "\\Seen"))
+
     def count(self) -> int:
         return int(self._check(self.imap.select("INBOX"))[0])
 
@@ -121,6 +126,9 @@ class Post:
         message = self.writer.supplier(data, order, at)
         self.purchasing.deliver(message, at)
         return message["Message-ID"]
+
+    def read(self, message_id: str) -> None:
+        self.purchasing.mark_read(message_id)
 
     def empty(self) -> None:
         self.purchasing.empty()

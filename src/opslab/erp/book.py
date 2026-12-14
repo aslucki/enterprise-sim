@@ -19,6 +19,7 @@ class Booker:
         self.actions: dict[str, str] = {}  # corrective actions
         self.enquiries: dict[str, dict] = {}
         self.investments: dict[str, str] = {}
+        self.messages: dict[tuple, str] = {}  # mail ids, by case and the time written
 
     def __call__(self, event: Event) -> list[str]:
         """Book the event and return the names of the documents created."""
@@ -42,6 +43,8 @@ class Booker:
             return
         first, case = documents[0], event.case
         match event.activity:
+            case "supplier wrote":
+                self.messages[case, event.time] = first
             case "enquiry received":
                 self.enquiries[case] = {"opportunity": first}
             case "quotation sent":
@@ -117,13 +120,16 @@ class Booker:
                 return [self.post.supplier_wrote(data, order, at)]
             case "goods received":
                 order = self.purchases[data.get("order", case)]["order"]
-                documents = books.receive(order, data["rejected"], at, data.get("delivered"))
-                if data.get("more"):
-                    books.reschedule(order, data["rest_expected"])
-                return documents
-            case "delivery delayed" | "delivery expedited":
+                return books.receive(order, data["rejected"], at, data.get("delivered"))
+            case "mail read":
+                self.post.read(self.messages[case, data["written"]])
+                return []
+            case "delivery date entered":
                 # The rest of a short delivery ("-B") is still the same order.
                 books.reschedule(self.purchases[case.removesuffix("-B")]["order"], data["expected"])
+                return []
+            # The supplier's side of it; the company hears by mail.
+            case "delivery expedited":
                 return []
             case "staffing":
                 return []

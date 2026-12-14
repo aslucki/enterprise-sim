@@ -101,6 +101,10 @@ class Policy(Record):
     overtime_limit: float = 0.08  # extra time people can be asked to work, as a share of their normal hours
     extra_operators: float = 0  # hired above the establishment, as a share of the direct operators
     planning: Literal["forecast", "average"] = "forecast"  # what purchasing expects to need
+    mail_per_day: int = 20  # supplier messages the buyer gets through in a day
+    mail_late: float = 0.1  # share of messages left for some days
+    mail_late_days: tuple[int, int] = (1, 4)  # working days
+    mail_overlooked: float = 0.03  # share read and then forgotten: the order is never updated
     expedite: bool = False  # pay for faster transport when a part is about to run out
     second_source: bool = True  # buy from the dearer second supplier when the first would be too late
     quote_price: float = 1.0  # quoted price against the list price

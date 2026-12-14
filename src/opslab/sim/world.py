@@ -1049,14 +1049,19 @@ class World:
         self.later(
             max(moment, self.now + timedelta(hours=1)),
             lambda: self.supplier_wrote(
-                delivery.id, delivery.supplier, "confirmation", quantities=quantities, expected=promised
+                delivery.id,
+                delivery.supplier,
+                "confirmation",
+                quantities=quantities,
+                expected=promised,
+                price_factor=delivery.factor,
             ),
         )
 
     def announce_delay(self, delivery: Delivery, day: date) -> None:
         if delivery.id in self.open_deliveries and not delivery.expedited:
             delivery.expected = day
-            self.supplier_wrote(delivery.id, delivery.supplier, "new date", expected=day)
+            self.supplier_wrote(delivery.id, delivery.supplier, "new date", expected=day, was=delivery.promised)
 
     def chase(self) -> None:
         """Ask about orders whose date has passed with nothing received."""
@@ -1081,7 +1086,8 @@ class World:
 
         def reply():
             if delivery.id in self.open_deliveries:
-                self.supplier_wrote(delivery.id, delivery.supplier, "new date", expected=delivery.expected)
+                self.supplier_wrote(delivery.id, delivery.supplier, "new date", expected=delivery.expected,
+                                    was=delivery.promised)  # fmt: skip
 
         self.later(moment, reply)
 
@@ -1289,7 +1295,10 @@ class World:
         self.emit("delivery expedited", delivery.id, "procurement", supplier=supplier.id, expected=day,
                   cost=round(cost, 2))  # fmt: skip
         answered = self.now + timedelta(minutes=self.chance["mail"].randrange(60, 180))
-        self.later(answered, lambda: self.supplier_wrote(delivery.id, supplier.id, "new date", expected=day))
+        self.later(
+            answered,
+            lambda: self.supplier_wrote(delivery.id, supplier.id, "new date", expected=day, was=delivery.promised),
+        )
         return True
 
     def buy_elsewhere(self, part, use: float, out: int, next_due: int | None) -> None:

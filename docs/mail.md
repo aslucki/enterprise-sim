@@ -14,8 +14,21 @@ mailboxes and Postfix for sending; every message stays on this machine, whatever
 | Part delivery: what came, what is still to come and when | With the truck |
 | Cancellation confirmed | After the supplier has read that an order was cancelled |
 
-A message quotes the company's order number from ERPNext and is dated with simulated time. The texts come from fixed
-templates, in English.
+A message quotes the company's order number from ERPNext and is dated with simulated time.
+
+Each supplier writes in its own way: wording, date and number formats, and document layout, set in
+[texts.yaml](../src/opslab/texts.yaml). The texts were written by Claude, which matters when a Claude model is the one
+being tested on them. Some are easy to misread on purpose: an old date beside the new one, a week number, an unrelated
+closure mentioned in passing, or a confirmation whose date is only in the attachment.
+
+| Attached PDF | Comes with |
+|---|---|
+| Order confirmation: parts, quantities, prices, delivery date | The confirmation message |
+| Invoice: what was accepted, prices, VAT, due date | A message to accounts, when the goods have been received |
+| Delivery note: what came on the truck | The same message |
+
+Invoices and delivery notes go to `accounts_email`. Nobody reads that mailbox: the simulation books the invoice itself.
+The company's own orders reach the supplier's mailbox with the order as ERPNext prints it.
 
 ## To suppliers
 

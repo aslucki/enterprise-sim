@@ -55,7 +55,9 @@ class Booker:
         return {part: qty for part, (qty, _) in lines.items()} if state == "open" else {}
 
     def remember(self, event: Event, documents: list[str]) -> None:
-        """Keep the document names that later events of the same case build on."""
+        """Keep what later events of the same case build on."""
+        if event.activity == "order changed":
+            self.purchases[event.case.removesuffix("-B")]["ordered"] = event.data["quantities"]
         if not documents:
             return
         first, case = documents[0], event.case
@@ -73,13 +75,20 @@ class Booker:
             case "sales invoice issued":
                 self.sales[case]["invoice"] = first
             case "purchase order sent" | "order received":
-                self.purchases[case] = {"order": first}
+                self.purchases[case] = {"order": first, "supplier": event.data["supplier"]}
+                self.purchases[case]["ordered"] = event.data["quantities"]
             case "goods received":
                 order = self.purchases[event.data.get("order", case)]
                 # An order with refused units is closed once nothing more is coming.
                 order["refused"] = order.get("refused", False) or bool(event.data["rejected"])
                 if "order" in event.data:
-                    self.purchases[case] = {"order": order["order"]}
+                    self.purchases[case] = {"order": order["order"], "supplier": order["supplier"]}
+                came = event.data.get("delivered", order["ordered"])
+                self.purchases.setdefault(case, order)["came"] = {
+                    "delivered": came,
+                    "rejected": event.data["rejected"],
+                    "arrived": event.data["arrived"],
+                }
                 closes = order["refused"] and not event.data.get("more")
                 self.purchases[case] |= {"receipt": first, "short": closes}
             case "supplier invoice booked":
@@ -132,7 +141,7 @@ class Booker:
 
             case "purchase order sent":
                 name = books.purchase_order(data["supplier"], data["quantities"], at, data.get("price_factor", 1.0))
-                self.post.company_wrote(data["supplier"], name, "order", at)
+                self.post.company_wrote(data["supplier"], name, "order", at, books.order_pdf(name))
             case "order chased":
                 order = self.purchases[case.removesuffix("-B")]["order"]
                 self.post.company_wrote(data["supplier"], order, "reminder", at)
@@ -183,6 +192,8 @@ class Booker:
                 name = books.purchase_invoice(purchase["receipt"], data["supplier"], at)
                 if purchase["short"]:
                     books.close_order(purchase["order"])
+                invoiced = purchase["came"] | {"amount": data["amount"], "due": data["due"]}
+                self.post.invoice_came(data["supplier"], purchase["order"], at, invoiced)
             case "supplier paid":
                 name = books.pay("Purchase Invoice", self.purchases[case]["invoice"], at)
 

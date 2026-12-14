@@ -70,6 +70,13 @@ class Client:
     def delete(self, doctype: str, name: str) -> None:
         self._request("DELETE", f"/api/resource/{quote(doctype)}/{quote(name, safe='')}")
 
+    def pdf(self, doctype: str, name: str) -> bytes:
+        params = {"doctype": doctype, "name": name, "no_letterhead": 1, "pdf_generator": "wkhtmltopdf"}
+        response = self.http.get("/api/method/frappe.utils.print_format.download_pdf", params=params)
+        if response.is_error:
+            raise ErpError(f"print {doctype} {name}: {response.status_code} {_reason(response)}")
+        return response.content
+
     def upload(self, filename: str, content: bytes) -> str:
         files = {"file": (filename, content)}
         return self._request("POST", "/api/method/upload_file", files=files, data={"is_private": "1"})["message"][

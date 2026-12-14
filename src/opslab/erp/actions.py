@@ -403,6 +403,10 @@ class Books:
             sorted(lines),
         )
 
+    def order_pdf(self, name: str) -> bytes:
+        """The order as ERPNext prints it."""
+        return self.erp.pdf("Purchase Order", name)
+
     def order_state(self, name: str, supplier: str | None = None) -> tuple[str, dict[str, list[float]]] | None:
         """Whether an order is open, done or cancelled, and what it still asks for; None if there is no such order.
 

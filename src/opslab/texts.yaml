@@ -1,0 +1,596 @@
+# How each supplier writes, and how its documents look. Invented people and wording, all written by Claude.
+# Placeholders: {order} our order number, {date} the delivery date now meant, {was} the date first confirmed,
+# {lines} what was ordered, {delivered} and {outstanding} what came and what is still to come. A message that uses
+# a fact the event does not have is not chosen. dates: long, dotted, iso, us, week, short. numbers: en, de, space.
+# layout: classic, letterhead, dense, reference.
+
+S01:  # Lingang Micromotor
+  contact: Li Wei
+  dates: iso
+  numbers: en
+  layout: classic
+  confirmation:
+    - subject: "PI for {order}"
+      body: |
+        Dear friend,
+        Thanks for your order {order}. Proforma confirmation is attached, please check carefully.
+        ETD to your plant: {date}.
+        Best regards,
+        Li Wei | Overseas Sales | Lingang Micromotor
+    - subject: "Re: {order}"
+      body: |
+        Dear Purchasing,
+        Well received your PO {order}. All details and schedule are in the attached file.
+        Please confirm no problem.
+        Li Wei
+  new date:
+    - subject: "Production update {order}"
+      body: |
+        Dear friend,
+        Hope you are doing well. Our magnet wire supplier has some problem and the line was waiting several days.
+        We do our best, but {order} cannot keep {was}. New date is {date}.
+        Sorry for the inconvenience and thank you for your kind understanding.
+        Li Wei
+    - subject: "Re: Re: {order}"
+      body: |
+        Hi,
+        Checked with planning just now. {order} -> {date}.
+        Li Wei
+  same date:
+    - subject: "Re: {order}"
+      body: |
+        Dear Purchasing,
+        No change for {order}, still {date}. Please don't worry.
+        Li Wei
+  part delivery:
+    - subject: "Shipment advice {order}"
+      body: |
+        Dear friend,
+        Today's shipment of {order} is not complete:
+        {delivered}
+        Balance:
+        {outstanding}
+        Balance will follow, arrival {date}.
+        Li Wei
+  cancellation:
+    - subject: "Cancel {order}"
+      body: |
+        Dear Purchasing,
+        We note you cancel {order}. Production stopped. Hope for next order soon.
+        Li Wei
+  invoice:
+    - subject: "Invoice & packing list {order}"
+      body: |
+        Dear Sir or Madam,
+        Attached commercial invoice and delivery note for {order}. Kindly arrange payment in time.
+        Li Wei
+
+S02:  # Hanse Magnetics
+  contact: Katrin Vogel
+  dates: dotted
+  numbers: de
+  layout: reference
+  confirmation:
+    - subject: "Order confirmation - your ref. {order}"
+      body: |
+        Dear Sir or Madam,
+        we confirm receipt of your order {order}. Please find our order confirmation attached.
+        Scheduled delivery date: {date}.
+        Kind regards
+        Katrin Vogel
+        Inside Sales, Hanse Magnetics
+    - subject: "AB zu {order}"
+      body: |
+        Dear Sir or Madam,
+        attached you will find our confirmation for order {order}. Delivery date and prices are stated there.
+        Please check and advise any deviation within 48 hours.
+        Kind regards
+        K. Vogel
+  new date:
+    - subject: "Change of delivery date, your order {order}"
+      body: |
+        Dear Sir or Madam,
+        we regret to inform you that the delivery date for your order {order} has to be rescheduled.
+        Confirmed date so far: {was}
+        New date: {date}
+        We apologise for any inconvenience.
+        Kind regards
+        Katrin Vogel
+    - subject: "{order}"
+      body: |
+        Good morning,
+        following today's capacity review your order {order} is now planned for delivery on {date}.
+        Kind regards
+        K. Vogel
+  same date:
+    - subject: "AW: {order}"
+      body: |
+        Good morning,
+        your order {order} is on schedule. Delivery date remains {date}.
+        Kind regards
+        K. Vogel
+  part delivery:
+    - subject: "Partial delivery {order}"
+      body: |
+        Dear Sir or Madam,
+        please note that today we can deliver your order {order} only in part.
+        Delivered:
+        {delivered}
+        Backlog:
+        {outstanding}
+        The backlog is scheduled for {date}.
+        Kind regards
+        Katrin Vogel
+  cancellation:
+    - subject: "Cancellation confirmed {order}"
+      body: |
+        Dear Sir or Madam,
+        we confirm the cancellation of order {order}.
+        Kind regards
+        Katrin Vogel
+  invoice:
+    - subject: "Invoice for your order {order}"
+      body: |
+        Dear Accounts team,
+        enclosed please find invoice and delivery note relating to order {order}.
+        Kind regards
+        Hanse Magnetics, Accounting
+
+S03:  # Polimer Precision
+  contact: Marta Lis
+  dates: long
+  numbers: space
+  layout: letterhead
+  confirmation:
+    - subject: "Your order {order} is in"
+      body: |
+        Hello,
+        got your order {order}, thanks. We've booked the presses, you can expect it on {date}.
+        Confirmation attached for your files.
+        Cheers,
+        Marta
+    - subject: "Confirmation {order}"
+      body: |
+        Hi,
+        {order} confirmed, see the PDF.
+        Marta
+  new date:
+    - subject: "Heads up on {order}"
+      body: |
+        Hello,
+        one of our moulds cracked yesterday and the toolroom needs a few days. I had promised {order} for {was};
+        realistically it will be {date}. Call me if that stops you and we can see what is already on the shelf.
+        Marta
+    - subject: "{order} - new date"
+      body: |
+        Hi,
+        new date for {order}: {date}. Sorry!
+        Marta
+  same date:
+    - subject: "Re: {order}"
+      body: |
+        Hi, all good with {order}, it's coming {date} as agreed.
+        Marta
+  part delivery:
+    - subject: "Truck today - not everything ({order})"
+      body: |
+        Hello,
+        the truck for {order} left a bit light. On board:
+        {delivered}
+        Still here:
+        {outstanding}
+        I'll put the rest on a truck for {date}.
+        Marta
+  cancellation:
+    - subject: "Re: {order}"
+      body: |
+        Hi,
+        OK, {order} is cancelled on our side. Shame - let me know if it comes back.
+        Marta
+  invoice:
+    - subject: "Docs for {order}"
+      body: |
+        Hello,
+        invoice and delivery note for {order} attached.
+        Regards,
+        Marta
+
+S04:  # Moravia Castings
+  contact: Petr Novak
+  dates: week
+  numbers: space
+  layout: classic
+  confirmation:
+    - subject: "Confirmation of order {order}"
+      body: |
+        Dear customer,
+        your order {order} is scheduled in our foundry. Delivery: {date}.
+        Best regards
+        Petr Novak, Moravia Castings
+    - subject: "{order} scheduled"
+      body: |
+        Dear customer,
+        order {order} is in the casting plan. The term is in the attached confirmation.
+        Best regards
+        Petr Novak
+  new date:
+    - subject: "Delay {order}"
+      body: |
+        Dear customer,
+        because of furnace maintenance the castings for {order} will not be ready for {was}.
+        We can deliver on {date}.
+        Thank you for understanding.
+        Petr Novak
+    - subject: "Term change"
+      body: |
+        Hello,
+        please note new term for your order {order}: {date}.
+        P. Novak
+  same date:
+    - subject: "Re: {order}"
+      body: |
+        Hello,
+        the term for {order} stays: {date}.
+        P. Novak
+  part delivery:
+    - subject: "{order} - part load"
+      body: |
+        Dear customer,
+        some castings did not pass our X-ray check, so {order} goes in two parts.
+        Now:
+        {delivered}
+        Later:
+        {outstanding}
+        Second part: {date}.
+        Petr Novak
+  cancellation:
+    - subject: "{order} cancelled"
+      body: |
+        Dear customer,
+        we have removed order {order} from the casting plan.
+        Petr Novak
+  invoice:
+    - subject: "Invoice {order}"
+      body: |
+        Dear customer,
+        please find invoice with delivery note for {order} enclosed.
+        Moravia Castings
+
+S05:  # Baltic Electronics
+  contact: Ruta Kazlauskaite
+  dates: short
+  numbers: en
+  layout: dense
+  confirmation:
+    - subject: "[Order {order}] acknowledged"
+      body: |
+        This is to acknowledge your purchase order {order}.
+        Promise date: {date}
+        See attached acknowledgement.
+        -- Baltic Electronics order desk
+    - subject: "[Order {order}] acknowledged"
+      body: |
+        Your purchase order {order} has been entered. The attached acknowledgement shows the promise date.
+        -- Baltic Electronics order desk
+  new date:
+    - subject: "[Order {order}] schedule change"
+      body: |
+        Automatic notification: component allocation has changed.
+        Order: {order}
+        Previous promise date: {was}
+        Revised promise date: {date}
+        Do not reply to this message. For questions contact your account manager.
+    - subject: "RE: {order}"
+      body: |
+        Hi,
+        I just got the allocation from our chip distributor and I'm afraid it's not what we hoped for. We can ship
+        a complete {order} to reach you on {date}. I'd rather not split it unless you ask.
+        Best,
+        Ruta
+  same date:
+    - subject: "RE: {order}"
+      body: |
+        Hi,
+        {order} is unchanged, due {date}.
+        Ruta
+  part delivery:
+    - subject: "[Order {order}] partial shipment"
+      body: |
+        Partial shipment notification for {order}.
+        Shipped:
+        {delivered}
+        Open:
+        {outstanding}
+        Open quantity promise date: {date}
+  cancellation:
+    - subject: "[Order {order}] cancelled"
+      body: |
+        Order {order} has been cancelled as requested.
+        -- Baltic Electronics order desk
+  invoice:
+    - subject: "[Order {order}] invoice available"
+      body: |
+        Invoice and delivery note for order {order} are attached.
+        -- Baltic Electronics finance
+
+S06:  # Silesia Wire and Harness
+  contact: Tomek Grabowski
+  dates: dotted
+  numbers: space
+  layout: letterhead
+  confirmation:
+    - subject: "{order}"
+      body: |
+        Morning,
+        {order} accepted. We deliver {date}.
+        Tomek
+    - subject: "order {order} ok"
+      body: |
+        Hi, order accepted, confirmation in the attachment. Tomek
+  new date:
+    - subject: "problem with {order}"
+      body: |
+        Hi,
+        copper delivery to us is late. {order} will be {date}, not {was}.
+        Tomek
+    - subject: "Re: {order}"
+      body: |
+        Morning,
+        quick one - move {order} to {date} in your system please.
+        BTW our office is closed for stocktaking next Friday afternoon, send anything urgent before that.
+        Tomek
+  same date:
+    - subject: "Re: {order}"
+      body: |
+        yes {date}. T.
+  part delivery:
+    - subject: "{order} partly today"
+      body: |
+        Hi,
+        sending what we have:
+        {delivered}
+        missing:
+        {outstanding}
+        rest {date}.
+        Tomek
+  cancellation:
+    - subject: "Re: {order}"
+      body: |
+        ok, cancelled. T.
+  invoice:
+    - subject: "faktura + WZ {order}"
+      body: |
+        Invoice and delivery note for {order} attached.
+        Tomek
+
+S07:  # Valmet Machining Parts
+  contact: Giulia Ferri
+  dates: long
+  numbers: de
+  layout: reference
+  confirmation:
+    - subject: "Thank you for order {order}"
+      body: |
+        Dear colleagues,
+        thank you very much for your order {order}, it is always a pleasure to work with you. Our workshop has
+        planned it and we expect to deliver on {date}. The formal confirmation is attached.
+        Warm regards,
+        Giulia Ferri
+    - subject: "Confirmation - {order}"
+      body: |
+        Dear colleagues,
+        attached you find our confirmation of {order} with all the details, including the planned delivery.
+        Warm regards,
+        Giulia
+  new date:
+    - subject: "About your order {order}"
+      body: |
+        Dear colleagues,
+        I hope you had a good weekend. I am writing about {order}. As you may have heard, there were strikes of the
+        hauliers in our region, and in addition one of our grinding machines was under repair. We have reorganised
+        the shifts and checked every possibility with our forwarder. In short, the original date of {was} is not
+        possible any more, and the delivery will reach you on {date}.
+        I remain at your disposal.
+        Giulia Ferri
+    - subject: "Update {order}"
+      body: |
+        Dear colleagues,
+        updated delivery for {order}: {date}.
+        Warm regards,
+        Giulia
+  same date:
+    - subject: "Re: {order}"
+      body: |
+        Dear colleagues,
+        I checked with the workshop: {order} is confirmed for {date}, no change.
+        Giulia
+  part delivery:
+    - subject: "{order}: first part on its way"
+      body: |
+        Dear colleagues,
+        today the first part of {order} arrives:
+        {delivered}
+        Unfortunately these remain open:
+        {outstanding}
+        We will complete the order on {date}.
+        Giulia Ferri
+  cancellation:
+    - subject: "{order} - cancellation"
+      body: |
+        Dear colleagues,
+        we are sorry to see it go: {order} is cancelled.
+        Giulia
+  invoice:
+    - subject: "Invoice - order {order}"
+      body: |
+        Dear administration,
+        please find attached our invoice and the delivery note for {order}.
+        Best regards,
+        Valmet Machining Parts - Amministrazione
+
+S08:  # Karpaty Components
+  contact: Jana Horvathova
+  dates: short
+  numbers: space
+  layout: classic
+  confirmation:
+    - subject: "OC {order}"
+      body: |
+        Dear Purchasing,
+        order {order} confirmed for {date}.
+        {lines}
+        Best regards
+        Jana
+    - subject: "OC {order}"
+      body: |
+        Dear Purchasing,
+        please see attached order confirmation for {order}.
+        Best regards
+        Jana
+  new date:
+    - subject: "{order} postponed"
+      body: |
+        Dear Purchasing,
+        we must postpone {order}. New delivery: {date} (instead of {was}).
+        Best regards
+        Jana
+    - subject: "Re: delivery"
+      body: |
+        Hello,
+        regarding {order}: earliest we can do is {date}.
+        Jana
+  same date:
+    - subject: "Re: {order}"
+      body: |
+        Hello,
+        {order}: {date}, as before.
+        Jana
+  part delivery:
+    - subject: "Incomplete delivery {order}"
+      body: |
+        Dear Purchasing,
+        delivery of {order} is incomplete today.
+        Sent:
+        {delivered}
+        Owed:
+        {outstanding}
+        We send the owed quantity to arrive {date}.
+        Jana
+  cancellation:
+    - subject: "{order} cancelled"
+      body: |
+        Dear Purchasing,
+        {order} is cancelled.
+        Jana
+  invoice:
+    - subject: "Invoice to {order}"
+      body: |
+        Dear Sirs,
+        invoice and delivery note attached ({order}).
+        Karpaty Components
+
+S09:  # Nidda Antriebe
+  contact: Jonas Becker
+  dates: us
+  numbers: de
+  layout: dense
+  confirmation:
+    - subject: "Your urgent order {order}"
+      body: |
+        Hello,
+        happy to help out. {order} is confirmed with delivery on {date}. Confirmation attached.
+        Regards,
+        Jonas Becker
+    - subject: "{order} confirmed"
+      body: |
+        Hello,
+        {order} is confirmed. Please take date and prices from the attached confirmation.
+        Regards,
+        Jonas
+  new date:
+    - subject: "{order}: revised date"
+      body: |
+        Hello,
+        we have to revise {order}. Please now plan with {date}.
+        Regards,
+        Jonas
+  same date:
+    - subject: "Re: {order}"
+      body: |
+        Hello,
+        {order} is on track for {date}.
+        Jonas
+  part delivery:
+    - subject: "{order} split"
+      body: |
+        Hello,
+        we split {order}.
+        With today's truck:
+        {delivered}
+        To follow:
+        {outstanding}
+        Remainder due {date}.
+        Jonas
+  cancellation:
+    - subject: "{order} cancelled"
+      body: |
+        Hello,
+        cancellation of {order} is noted and done.
+        Jonas
+  invoice:
+    - subject: "Invoice {order}"
+      body: |
+        Hello,
+        documents for {order} attached.
+        Nidda Antriebe accounting
+
+S10:  # Warta Elektronik
+  contact: Ola Wisniewska
+  dates: week
+  numbers: en
+  layout: letterhead
+  confirmation:
+    - subject: "Warta / {order}"
+      body: |
+        Good day,
+        we accept order {order}. Planned delivery {date}. Details attached.
+        Ola Wisniewska
+    - subject: "Warta / {order}"
+      body: |
+        Good day,
+        order {order} accepted, see attachment for the delivery date.
+        Ola
+  new date:
+    - subject: "Warta / {order} / date"
+      body: |
+        Good day,
+        for order {order} please correct the date to {date}. Previously we wrote {was}, which we cannot hold.
+        Ola Wisniewska
+  same date:
+    - subject: "Warta / {order}"
+      body: |
+        Good day,
+        {order}: date unchanged, {date}.
+        Ola
+  part delivery:
+    - subject: "Warta / {order} / part"
+      body: |
+        Good day,
+        part of order {order} is in today's delivery:
+        {delivered}
+        Outstanding:
+        {outstanding}
+        Planned for {date}.
+        Ola
+  cancellation:
+    - subject: "Warta / {order} / cancelled"
+      body: |
+        Good day,
+        order {order} is cancelled.
+        Ola
+  invoice:
+    - subject: "Warta / {order} / invoice"
+      body: |
+        Good day,
+        invoice and delivery note for {order} are attached.
+        Warta Elektronik

@@ -26,7 +26,7 @@ uv run opslab up --reset    # delete all data and start again from 1 January 202
 ```
 
 The first run downloads the images, writes passwords to `.env` files under [infra/](infra/), loads the company into
-ERPNext, simulates it up to now (about 15 minutes) and gives L2's open work orders to OpenMES. Run it again whenever
+ERPNext, simulates it up to now (about 20 minutes) and gives L2's open work orders to OpenMES. Run it again whenever
 you come back: it starts what is stopped and books what has happened since. `--reset` asks before deleting, and takes
 with it whatever you entered by hand in ERPNext or OpenMES.
 
@@ -77,7 +77,7 @@ not duplicated, and records removed from the files are left in place. To start o
 ## Simulate
 
 ```bash
-uv run opslab simulate                                 # 1 January 2026 to today, booked in ERPNext (about 15 minutes)
+uv run opslab simulate                                 # 1 January 2026 to today, booked in ERPNext (about 20 minutes)
 uv run opslab simulate --no-erp --scenario motor-crisis  # the same without ERPNext, in seconds
 uv run opslab compare calm baseline motor-crisis       # measures side by side
 uv run opslab advance                                  # book what happened since the last run, up to today

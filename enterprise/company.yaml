@@ -5,6 +5,8 @@ country: PL
 currency: EUR
 # Where suppliers write. All addresses are invented.
 purchasing_email: purchasing@herschel-drive.example
+# Where suppliers send invoices and delivery notes.
+accounts_email: accounts@herschel-drive.example
 working_days_per_year: 250
 hours_per_shift: 7.5
 

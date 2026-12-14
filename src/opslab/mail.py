@@ -3,6 +3,7 @@
 import email
 import imaplib
 import os
+import random
 import re
 import time
 from datetime import date, datetime
@@ -12,9 +13,13 @@ from email.utils import format_datetime, formataddr
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from opslab.profile import Enterprise, Supplier
+import yaml
+
+from opslab.documents import Document, Line, format_date, format_number, render
+from opslab.profile import Enterprise
 
 ENV_FILE = Path(__file__).resolve().parents[2] / "infra" / "mail" / ".env"
+TEXTS = Path(__file__).with_name("texts.yaml")
 ZONE = ZoneInfo("Europe/Warsaw")
 ORDER_NUMBER = re.compile(r"PUR-ORD-\d{4}-\d{5}(?:-\d+)?")  # the suffix marks an amended order
 
@@ -33,73 +38,132 @@ def _settings() -> tuple[str, int, str]:
     return os.environ.get("MAIL_HOST", "127.0.0.1"), int(env.get("MAIL_PORT", "1143")), password
 
 
-def _day(day: str | date) -> str:
-    day = date.fromisoformat(day) if isinstance(day, str) else day
-    return f"{day.day} {day:%B %Y}"
-
-
 class Correspondence:
-    """Turns the facts of a supplier's message into the message itself."""
+    """Turns the facts of a message into the message itself, in the supplier's own words and layout."""
 
     def __init__(self, enterprise: Enterprise):
         self.firm = enterprise.company
         self.suppliers = {s.id: s for s in enterprise.suppliers}
         self.parts = {p.id: p for p in enterprise.parts}
+        self.voices = yaml.safe_load(TEXTS.read_text())
 
-    def _lines(self, quantities: dict[str, float]) -> str:
-        return "\n".join(f"  {self.parts[p].name}: {q:,.0f} {self.parts[p].unit}" for p, q in quantities.items())
+    def _lines(self, quantities: dict[str, float], numbers: str) -> str:
+        return "\n".join(
+            f"  {self.parts[p].name}: {format_number(q, numbers)} {self.parts[p].unit}" for p, q in quantities.items()
+        )
+
+    def _message(self, sender: tuple[str, str], to: str, subject: str, body: str, at: datetime) -> EmailMessage:
+        message = EmailMessage()
+        message["From"], message["To"] = formataddr(sender), to
+        message["Subject"], message["Date"] = subject, format_datetime(at.replace(tzinfo=ZONE))
+        message.set_content(body)
+        return message
+
+    def _attach(self, message: EmailMessage, supplier: str, document: Document) -> None:
+        voice = self.voices[supplier]
+        content = render(document, voice["layout"], voice["numbers"], voice["dates"])
+        name = f"{document.kind} {document.number}.pdf".replace(" ", "_").replace("/", "-")
+        message.add_attachment(content, maintype="application", subtype="pdf", filename=name)
+
+    def _document(self, supplier: str, kind: str, number: str, order: str, at: datetime, lines: list, **rest):
+        party = self.suppliers[supplier]
+        return Document(kind, number, at.date(), party.name, party.country, self.firm.name, order, lines, **rest)
+
+    def _priced(self, quantities: dict[str, float], factor: float) -> list[Line]:
+        lines = []
+        for part, qty in quantities.items():
+            price = round(self.parts[part].price * factor, 4)
+            line = Line(part, self.parts[part].name, qty, self.parts[part].unit, price, round(qty * price, 2))
+            lines.append(line)
+        return lines
+
+    def _compose(self, supplier: str, kind: str, facts: dict[str, str], order: str, at: datetime, to: str):
+        """One of the supplier's messages of this kind that needs no fact we lack; the same event gets the same one."""
+        party, voice = self.suppliers[supplier], self.voices[supplier]
+        domain = party.email.split("@")[1]
+        identity = f"<{order}.{kind.replace(' ', '-')}.{at:%Y%m%d%H%M%S}@{domain}>"
+        fitting = []
+        for variant in voice[kind]:
+            try:
+                fitting.append((variant["subject"].format(**facts), variant["body"].format(**facts)))
+            except KeyError:
+                continue
+        subject, body = random.Random(identity).choice(fitting)
+        message = self._message((party.name, party.email), to, subject, body, at)
+        message["Message-ID"] = identity
+        return message
 
     def supplier(self, data: dict, order: str, at: datetime) -> EmailMessage:
         """`order` is our number for the purchase order, which is what a supplier quotes."""
-        party: Supplier = self.suppliers[data["supplier"]]
-        match data["kind"]:
-            case "confirmation":
-                subject = f"Order confirmation {order}"
-                text = (
-                    f"Thank you for your order {order}. We confirm:\n\n{self._lines(data['quantities'])}\n\n"
-                    f"Planned delivery: {_day(data['expected'])}."
-                )
-            case "new date":
-                subject = f"Order {order}: new delivery date"
-                text = f"We now expect to deliver your order {order} on {_day(data['expected'])}."
-            case "part delivery":
-                subject = f"Order {order}: part delivery"
-                text = (
-                    f"Today's delivery covers only part of order {order}:\n\n{self._lines(data['delivered'])}\n\n"
-                    f"Still to come:\n\n{self._lines(data['outstanding'])}\n\n"
-                    f"We expect to deliver the rest on {_day(data['expected'])}."
-                )
-            case "cancellation":
-                subject = f"Order {order}: cancelled"
-                text = f"We have stopped order {order} and will not deliver it."
-            case kind:
-                raise ValueError(f"no message for {kind!r}")
-        sent = at.replace(tzinfo=ZONE)
-        domain = party.email.split("@")[1]
-        message = EmailMessage()
-        message["From"] = formataddr((party.name, party.email))
-        message["To"] = self.firm.purchasing_email
-        message["Subject"] = subject
-        message["Date"] = format_datetime(sent)
-        # The same event always gives the same id, so a message can be recognised if it is ever delivered twice.
-        message["Message-ID"] = f"<{order}.{data['kind'].replace(' ', '-')}.{sent:%Y%m%d%H%M%S}@{domain}>"
-        message.set_content(f"Dear Purchasing team,\n\n{text}\n\nKind regards,\nSales\n{party.name}\n")
+        supplier, kind = data["supplier"], data["kind"]
+        voice = self.voices[supplier]
+        days = {name: _as_date(data[key]) for name, key in (("date", "expected"), ("was", "was")) if data.get(key)}
+        if kind == "new date" and days.get("was") == days["date"]:
+            kind = "same date"
+            del days["was"]
+        facts = {"order": order} | {name: format_date(day, voice["dates"]) for name, day in days.items()}
+        for name, key in (("lines", "quantities"), ("delivered", "delivered"), ("outstanding", "outstanding")):
+            if data.get(key):
+                facts[name] = self._lines(data[key], voice["numbers"])
+        message = self._compose(supplier, kind, facts, order, at, self.firm.purchasing_email)
+        if kind == "confirmation":
+            lines = self._priced(data["quantities"], data.get("price_factor", 1.0))
+            total = format_number(sum(line.amount for line in lines), voice["numbers"], 2)
+            document = self._document(supplier, "Order confirmation", f"OC-{order[-5:]}", order, at, lines,
+                                      facts=[("Delivery date", facts["date"])],
+                                      totals=[("Total net EUR", total)])  # fmt: skip
+            self._attach(message, supplier, document)
+        return message
+
+    def invoice(self, supplier: str, order: str, at: datetime, data: dict) -> EmailMessage:
+        """The invoice and the delivery note, sent to accounts.
+
+        `data` has the quantities that came and those refused, the amount payable, the due date and the day of
+        arrival. Unit prices are worked back from the amount, so that the paper agrees with what is paid.
+        """
+        voice, party = self.voices[supplier], self.suppliers[supplier]
+        message = self._compose(supplier, "invoice", {"order": order}, order, at, self.firm.accounts_email)
+        number = f"{supplier}-{at:%y}{order[-5:]}{at:%m%d%H}"
+        unpriced = [Line(p, self.parts[p].name, q, self.parts[p].unit) for p, q in data["delivered"].items()]
+        arrived = _as_date(data["arrived"])
+        note = self._document(supplier, "Delivery note", f"DN-{number}", order, at, unpriced,
+                              facts=[("Delivered on", format_date(arrived, voice["dates"]))],
+                              department="Accounts")  # fmt: skip
+        accepted = {p: q - data["rejected"].get(p, 0) for p, q in data["delivered"].items()}
+        accepted = {p: q for p, q in accepted.items() if q > 0}
+        rate = 0.23 if party.country == "PL" else 0.0
+        net = round(data["amount"] / (1 + rate), 2)
+        listed = sum(q * self.parts[p].price for p, q in accepted.items())
+        lines = self._priced(accepted, net / listed)
+        lines[-1].amount = round(lines[-1].amount + net - sum(line.amount for line in lines), 2)
+        money = lambda value: format_number(value, voice["numbers"], 2)  # noqa: E731
+        tax = "VAT 23%" if rate else "VAT 0% (reverse charge)" if party.country != "CN" else "VAT 0% (export)"
+        remark = "Quantities refused on receipt have been credited and are not charged." if data["rejected"] else ""
+        bill = self._document(supplier, "Invoice", number, order, at, lines,
+                              facts=[("Payment due", format_date(_as_date(data["due"]), voice["dates"]))],
+                              totals=[("Net EUR", money(net)), (tax, money(data["amount"] - net)),
+                                      ("Total EUR", money(data["amount"]))],
+                              note=remark, department="Accounts")  # fmt: skip
+        self._attach(message, supplier, bill)
+        self._attach(message, supplier, note)
         return message
 
     def company(self, supplier: str, order: str, kind: str, at: datetime) -> EmailMessage:
         """What the simulated buyer sends about one of the orders."""
         party = self.suppliers[supplier]
         subject, text = {
-            "order": (f"Purchase order {order}", f"Please find our purchase order {order}."),
+            "order": (f"Purchase order {order}", f"Please find our purchase order {order} attached."),
             "reminder": (f"Order {order}: where is it?", f"Order {order} is overdue. When can we expect it?"),
         }[kind]
-        message = EmailMessage()
-        message["From"] = formataddr(("Purchasing", self.firm.purchasing_email))
-        message["To"] = party.email
-        message["Subject"] = subject
-        message["Date"] = format_datetime(at.replace(tzinfo=ZONE))
-        message.set_content(f"Dear {party.name},\n\n{text}\n\nKind regards,\nPurchasing\n{self.firm.name}\n")
-        return message
+        body = f"Dear {party.name},\n\n{text}\n\nKind regards,\nPurchasing\n{self.firm.name}\n"
+        return self._message(("Purchasing", self.firm.purchasing_email), party.email, subject, body, at)
+
+
+def _as_date(value: str | date) -> date:
+    """Facts come as dates from the simulation and as text from its log."""
+    if isinstance(value, datetime):
+        return value.date()
+    return date.fromisoformat(value[:10]) if isinstance(value, str) else value
 
 
 class Mailbox:
@@ -157,6 +221,7 @@ class Post:
     def __init__(self, enterprise: Enterprise):
         self.writer = Correspondence(enterprise)
         self.purchasing = Mailbox(enterprise.company.purchasing_email)
+        self.accounts = Mailbox(enterprise.company.accounts_email)
         self.suppliers = {s.id: Mailbox(s.email) for s in enterprise.suppliers}
 
     def supplier_wrote(self, data: dict, order: str, at: datetime) -> str:
@@ -164,9 +229,15 @@ class Post:
         self.purchasing.deliver(message, at)
         return message["Message-ID"]
 
-    def company_wrote(self, supplier: str, order: str, kind: str, at: datetime) -> None:
+    def company_wrote(self, supplier: str, order: str, kind: str, at: datetime, pdf: bytes | None = None) -> None:
         """Kept in the supplier's mailbox as read: the simulation's supplier already knows."""
-        self.suppliers[supplier].deliver(self.writer.company(supplier, order, kind, at), at, read=True)
+        message = self.writer.company(supplier, order, kind, at)
+        if pdf:
+            message.add_attachment(pdf, maintype="application", subtype="pdf", filename=f"{order}.pdf")
+        self.suppliers[supplier].deliver(message, at, read=True)
+
+    def invoice_came(self, supplier: str, order: str, at: datetime, data: dict) -> None:
+        self.accounts.deliver(self.writer.invoice(supplier, order, at, data), at)
 
     def letters(self, until: datetime) -> list[tuple[str, str]]:
         """(supplier, order number) for every order the unread mail to a supplier speaks of."""
@@ -182,5 +253,5 @@ class Post:
         self.purchasing.mark_read(message_id)
 
     def empty(self) -> None:
-        for mailbox in [self.purchasing, *self.suppliers.values()]:
+        for mailbox in [self.purchasing, self.accounts, *self.suppliers.values()]:
             mailbox.empty()

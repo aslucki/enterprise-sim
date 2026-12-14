@@ -64,6 +64,7 @@ class Company(Record):
     country: str
     currency: str
     purchasing_email: str
+    accounts_email: str
     working_days_per_year: int
     hours_per_shift: float
     targets: Targets

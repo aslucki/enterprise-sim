@@ -1,7 +1,7 @@
 # Visual inspection experiment
 
 Can a model running on modest company hardware tell a good part from a defective one, and how often does it let a
-defect through? The harness is here; no results yet.
+defect through? First reference results are below.
 
 ## Data
 
@@ -32,3 +32,24 @@ Per category and averaged: AUROC (0.5 is guessing), the share of defects missed 
 may be thrown out, the model's own yes/no errors, and seconds per image. The missed shares use thresholds set on
 the test images themselves, which flatters every method alike. Seconds are one image at a time, not the server's
 throughput with many at once.
+
+## First results (2026-12-14)
+
+All 2,399 test images, 878 of them defective. AUROC; 0.5 is guessing.
+
+| Category | DINOv2 detector | Qwen3-VL-8B, image alone | Qwen3-VL-8B, beside a good part |
+|---|---|---|---|
+| engine_wiring | 0.70 | 0.51 | 0.53 |
+| pipe_clip | 0.57 | 0.52 | 0.55 |
+| pipe_staple | 0.62 | 0.31 | 0.71 |
+| tank_screw | 0.55 | 0.51 | 0.67 |
+| underbody_pipes | 0.99 | 0.98 | 1.00 |
+| underbody_screw | 0.75 | 0.96 | 0.98 |
+| average | 0.70 | 0.63 | 0.74 |
+| defects missed, 5 % of good parts rejected | 75 % | 68 % | 66 % |
+
+- Only the two underbody categories are anywhere near usable, and `underbody_screw` has just 18 defective images.
+- Qwen's own yes/no is useless here: it says "defect" for 98 % of good parts alone and 92 % beside a good part.
+  Only its P(yes), with a threshold set afterwards, tells anything.
+- One fixed prompt per category and one reference image; neither was tuned. The detector is a plain version at one
+  image size.

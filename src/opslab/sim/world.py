@@ -14,6 +14,7 @@ from opslab.sim import policy, problems, sales
 from opslab.sim.calendar import is_working_day, months, schedule, working_day_from
 from opslab.sim.finance import Finance
 from opslab.sim.handover import Handover
+from opslab.sim.records import OrderLine, Procurement
 from opslab.sim.scenario import Scenario
 from opslab.sim.staff import OPERATORS, Staff
 from opslab.sim.taxes import CIT_RATE, payroll
@@ -76,9 +77,17 @@ class Delivery:
 
 class World:
     def __init__(
-        self, enterprise: Enterprise, seed: int, emit, scenario: Scenario | None = None, handovers: list[Handover] = ()
+        self,
+        enterprise: Enterprise,
+        seed: int,
+        emit,
+        scenario: Scenario | None = None,
+        handovers: list[Handover] = (),
+        records=None,
     ):
+        """`records` reads what the company's systems hold, at a moment; without it the world's own books do."""
         self.enterprise = enterprise
+        self.records = records
         self.handovers = sorted(handovers, key=lambda h: h.start)
         self.scenario = scenario or Scenario()
         # Separate streams, so that changing one thing in an experiment does not reshuffle all the other chances.
@@ -134,7 +143,6 @@ class World:
         self.schedule: list[tuple[date, Counter]] = []  # what the company expects in the weeks ahead
         self.part_stock = {p: float(round(self.target(p))) for p in self.parts}
         self.finished = {p: self._safety(p) for p in self.products}
-        self.on_order = Counter()
         # First in, first out: [lot, quantity, share of it that is defective]. The lot of a part is the purchase
         # it came with, the lot of a product the work order that made it.
         self.part_lots = {p: deque([[OPENING_LOT, q, 0.0]]) for p, q in self.part_stock.items()}
@@ -179,6 +187,7 @@ class World:
         if self.scenario.finance.overdraft_limit is not None:
             self.money.limit = self.scenario.finance.overdraft_limit
         self.open_deliveries: dict[str, Delivery] = {}
+        self.unloading: dict[str, Delivery] = {}  # arrived, not yet counted into stock
         self.held = Counter()  # decided, not yet ordered
         self.freight_due = 0.0
         self.claims_due = 0.0
@@ -870,15 +879,34 @@ class World:
 
     # Procurement
 
-    def purchase(self) -> None:
+    def own_records(self) -> Procurement:
+        """What the company's systems would say if nobody but the simulation wrote to them."""
         reserved = Counter()
         for work in self.queue:
             for part, per_unit in self.products[work.product].bom.items():
                 reserved[part] += per_unit * work.qty
+        lines = [
+            OrderLine(d.order, part, d.quantities.get(part, 0) + d.missing.get(part, 0), d.expected)
+            for d in (self.open_deliveries | self.unloading).values()
+            for part in d.quantities | d.missing
+        ]
+        return Procurement(dict(self.part_stock), dict(reserved), lines)
+
+    def procurement_records(self) -> Procurement:
+        return self.records(self.now) if self.records else self.own_records()
+
+    def purchase(self) -> None:
+        records = self.procurement_records()
+        on_order = Counter(self.held)  # decided by the buyer, not yet in the system
+        for line in records.lines:
+            on_order[line.part] += line.qty
         needed: dict[str, dict[str, int]] = {}
         for part in self.parts.values():
             qty = policy.purchase_quantity(
-                self.target(part.id), self.part_stock[part.id], self.on_order[part.id], reserved[part.id]
+                self.target(part.id),
+                records.stock.get(part.id, 0),
+                on_order[part.id],
+                records.reserved.get(part.id, 0),
             )
             if qty:
                 needed.setdefault(part.supplier, {})[part.id] = qty
@@ -887,7 +915,6 @@ class World:
             if late:
                 # A short-handed purchasing office gets the orders out later.
                 self.later(self.now + timedelta(days=late), lambda s=supplier_id, q=quantities: self.order_parts(s, q))
-                self.on_order.update(quantities)
                 self.held.update(quantities)
             else:
                 self.order_parts(supplier_id, quantities)
@@ -902,9 +929,7 @@ class World:
     def order_parts(self, supplier_id: str, quantities: dict[str, int], factor: float = 1.0) -> None:
         supplier, rules, chance = self.suppliers[supplier_id], self.scenario.supply, self.chance["supply"]
         case = self.next_id("PO")
-        released = {p: min(q, self.held[p]) for p, q in quantities.items()}
-        self.held.subtract(released)
-        self.on_order.update({p: q - released[p] for p, q in quantities.items()})
+        self.held.subtract({p: min(q, self.held[p]) for p, q in quantities.items()})
         data = {"supplier": supplier_id, "quantities": quantities}
         if factor != 1:
             premium = sum(qty * self.parts[part].price for part, qty in quantities.items()) * (factor - 1)
@@ -947,6 +972,7 @@ class World:
         def arrive():
             if delivery.arrival == moment:
                 del self.open_deliveries[delivery.id]
+                self.unloading[delivery.id] = delivery
                 self.receive_delivery(delivery)
 
         self.later(moment, arrive)
@@ -962,6 +988,7 @@ class World:
         def inspect(arrived: datetime, late: int):
             nonlocal value, payable
             rules, chance = self.scenario.quality, self.chance["quality"]
+            del self.unloading[delivery.id]
             rejected = {}
             for part, qty in quantities.items():
                 share = 0.0
@@ -978,7 +1005,6 @@ class World:
                         # The lot is sorted: the defective units are refused and not paid for.
                         rejected[part], share = max(1, round(qty * share)), 0.0
                 accepted = qty - rejected.get(part, 0)
-                self.on_order[part] -= qty
                 self.part_stock[part] += accepted
                 self.part_lots[part].append([case, accepted, share])
             refused = sum(qty * self.parts[part].price * delivery.factor for part, qty in rejected.items())
@@ -989,9 +1015,11 @@ class World:
                 data["order"] = delivery.order
             if delivery.order != case or delivery.missing:
                 data |= {"delivered": quantities, "more": bool(delivery.missing)}
-            self.emit("goods received", case, "logistics", **data)
             if delivery.missing:
                 day = working_day_from(self.now.date() + timedelta(days=delivery.missing_days))
+                data["rest_expected"] = day
+            self.emit("goods received", case, "logistics", **data)
+            if delivery.missing:
                 self.expect(Delivery(f"{case}-B", case, supplier_id, delivery.missing, delivery.factor,
                                      delivery.promised, day, self.moment(day, 7, 180)))  # fmt: skip
             for part, qty in rejected.items():
@@ -1025,18 +1053,15 @@ class World:
     def watch_supply(self) -> None:
         """Every morning: which part would run out before the next delivery of it, and what to do about it."""
         rules, today = self.scenario.policy, self.now.date()
-        reserved = Counter()
-        for work in self.queue:
-            for part, per_unit in self.products[work.product].bom.items():
-                reserved[part] += per_unit * work.qty
+        records = self.procurement_records()
         for part in self.parts.values():
             use = self.expected_use(part.id, 20)
             coming = sorted(
-                (max(1, _working_days_between(today, d.expected)), d.quantities[part.id], d.id)
-                for d in self.open_deliveries.values()
-                if d.quantities.get(part.id)
+                (max(1, _working_days_between(today, line.expected)), line.qty, line.order)
+                for line in records.lines
+                if line.part == part.id and line.qty > 0
             )
-            stock = self.part_stock[part.id] - reserved[part.id]
+            stock = records.stock.get(part.id, 0) - records.reserved.get(part.id, 0)
             out = next(
                 (n for n in range(1, SHORTAGE_LOOKAHEAD + 1)
                  if stock - use * n + sum(q for day, q, _ in coming if day <= n) < 0),
@@ -1044,8 +1069,14 @@ class World:
             )  # fmt: skip
             if not use or out is None:
                 continue
-            later = [(day, self.open_deliveries[key]) for day, _, key in coming if day >= out]
-            if rules.expedite and any(self.expedite(d) for day, d in later if day - out >= EXPEDITE_GAP):
+            later = [(day, order) for day, _, order in coming if day >= out]
+            # An order the supplier never got, such as one typed in by hand, has nothing to hurry.
+            if rules.expedite and any(
+                self.expedite(delivery)
+                for day, order in later
+                if day - out >= EXPEDITE_GAP
+                for delivery in [d for d in self.open_deliveries.values() if d.order == order]
+            ):
                 continue
             if rules.second_source and part.second:
                 self.buy_elsewhere(part, use, out, later[0][0] if later else None)

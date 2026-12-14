@@ -3,12 +3,14 @@
 ERPNext would otherwise stamp documents with the wall clock and carry the order's exchange rate onto the invoice.
 """
 
+import json
 from datetime import date, datetime, timedelta
 
 from opslab import economics, rates
 from opslab.erp.client import Client
 from opslab.erp.load import ABBR, UNITS, employee, station_name
 from opslab.profile import Enterprise, income_account, tax_category
+from opslab.sim.calendar import working_day_from
 from opslab.sim.taxes import CIT_RATE
 
 SELLING = "erpnext.selling.doctype.sales_order.sales_order"
@@ -307,7 +309,7 @@ class Books:
 
     def purchase_order(self, supplier: str, quantities: dict[str, float], at: datetime, factor: float = 1.0) -> str:
         party = self.suppliers[supplier]
-        due = (at.date() + timedelta(days=party.lead_time_days)).isoformat()
+        due = working_day_from(at.date() + timedelta(days=party.lead_time_days)).isoformat()
         items = [
             {
                 "item_code": part,
@@ -362,6 +364,44 @@ class Books:
         doc["due_date"] = (day + timedelta(days=self.suppliers[supplier].payment_days)).isoformat()
         doc.pop("payment_schedule", None)
         return self._submit("Purchase Invoice", doc)["name"]
+
+    def reschedule(self, purchase_order: str, expected: date) -> None:
+        """Put a new delivery date on what an order still has to bring."""
+        order = self.erp.get("Purchase Order", purchase_order)
+        fields = ("item_code", "qty", "rate", "uom", "conversion_factor", "schedule_date")
+        rows = [{"docname": row["name"]} | {f: row[f] for f in fields} for row in order["items"]]
+        for row, item in zip(rows, order["items"], strict=True):
+            if item["received_qty"] < item["qty"]:
+                row["schedule_date"] = expected.isoformat()
+        self.erp.call(
+            "erpnext.controllers.accounts_controller.update_child_qty_rate",
+            parent_doctype="Purchase Order",
+            parent_doctype_name=purchase_order,
+            child_docname="items",
+            trans_items=json.dumps(rows),
+        )
+
+    def procurement(self) -> tuple[dict[str, float], dict[str, float], list[tuple[str, str, float, date]]]:
+        """Parts in stores, what open work orders still need of them, and what purchase orders still owe."""
+        bins = self.erp.list("Bin", {"warehouse": STORES}, ("item_code", "actual_qty", "reserved_qty_for_production"))
+        parts = [b for b in bins if b["item_code"] in self.parts]
+        rows = self.erp.call(
+            "frappe.client.get_list",
+            doctype="Purchase Order",
+            filters={"docstatus": 1, "status": ["not in", ["Closed", "Completed"]]},
+            fields=["name", "items.item_code", "items.qty", "items.received_qty", "items.schedule_date"],
+            limit_page_length=0,
+        )
+        lines = [
+            (r["name"], r["item_code"], round(r["qty"] - r["received_qty"], 6), date.fromisoformat(r["schedule_date"]))
+            for r in rows
+            if r["item_code"] in self.parts and r["qty"] - r["received_qty"] > 1e-6
+        ]
+        return (
+            {b["item_code"]: round(b["actual_qty"], 6) for b in parts},
+            {b["item_code"]: round(b["reserved_qty_for_production"], 6) for b in parts},
+            sorted(lines),
+        )
 
     def close_order(self, purchase_order: str) -> None:
         """Refused units will never be billed, so the order would wait for that invoice for ever."""

@@ -1,6 +1,7 @@
 """Record each simulation event in ERPNext as it happens."""
 
 from opslab.erp.actions import Books
+from opslab.sim.records import OrderLine, Procurement
 from opslab.sim.world import NCR_SCRAP_SHARE, Event
 
 
@@ -22,6 +23,16 @@ class Booker:
         documents = self._book(event)
         self.remember(event, documents)
         return documents
+
+    def procurement(self) -> Procurement:
+        """What ERPNext holds about parts, with the orders named as the simulation knows them."""
+        stock, reserved, lines = self.books.procurement()
+        cases = {purchase["order"]: case for case, purchase in self.purchases.items() if not case.endswith("-B")}
+        return Procurement(
+            stock,
+            reserved,
+            [OrderLine(cases.get(order, order), part, qty, expected) for order, part, qty, expected in lines],
+        )
 
     def remember(self, event: Event, documents: list[str]) -> None:
         """Keep the document names that later events of the same case build on."""
@@ -101,8 +112,13 @@ class Booker:
                 name = books.purchase_order(data["supplier"], data["quantities"], at, data.get("price_factor", 1.0))
             case "goods received":
                 order = self.purchases[data.get("order", case)]["order"]
-                return books.receive(order, data["rejected"], at, data.get("delivered"))
+                documents = books.receive(order, data["rejected"], at, data.get("delivered"))
+                if data.get("more"):
+                    books.reschedule(order, data["rest_expected"])
+                return documents
             case "delivery delayed" | "delivery expedited":
+                # The rest of a short delivery ("-B") is still the same order.
+                books.reschedule(self.purchases[case.removesuffix("-B")]["order"], data["expected"])
                 return []
             case "staffing":
                 return []

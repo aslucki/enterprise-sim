@@ -32,6 +32,18 @@ ERPNext records each event as it occurs, and the same events are written to a lo
 | The 20th | Corporate income tax | 19% of the year's profit so far, less earlier advances; taxable profit is taken to equal accounting profit |
 | The 25th | VAT | Last month's output less input VAT is declared and paid; an excess of input VAT carries over |
 
+## Who knows what
+
+Purchasing decides on what the company's records hold, not on what is so: the stock of parts, what open work orders
+still need, and what each purchase order still has to bring and when. In a booked run these are read from ERPNext, so a
+change made there by hand changes what the company does. Move a delivery date out, and the shortage check may turn to
+a second supplier. The goods themselves arrive when the supplier sends them, whatever the order says.
+
+A supplier's new date is written on the order in ERPNext. Each reading is kept in `data/runs/erp/readings.jsonl`, and a
+replay uses it instead of reading again. Other departments still work from the simulation's own books, and so does
+forecasting. Cancelling an order or changing its quantity by hand is not supported yet: the supplier does not hear of
+it, and booking the delivery may fail. Runs without ERPNext have no records to differ from.
+
 ## Quotations and prices
 
 Part of each B2B customer's needs (30%) is not contracted. The customer asks for a quotation, and takes it or not

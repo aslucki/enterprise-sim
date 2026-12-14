@@ -9,11 +9,13 @@ from opslab.profile import Enterprise
 from opslab.sim import handover
 from opslab.sim.calendar import is_working_day, months
 from opslab.sim.measures import measure, table
+from opslab.sim.records import Diverged, Readings
 from opslab.sim.scenario import Scenario
 from opslab.sim.world import START, Event, World
 
 RUNS = Path(__file__).resolve().parents[3] / "data" / "runs"
 HANDOVERS = "handover.json"
+READINGS = "readings.jsonl"
 
 
 @dataclass
@@ -27,10 +29,6 @@ def _serialize(value):
     if isinstance(value, datetime):
         return f"{value:%Y-%m-%dT%H:%M:%S}"
     return value.isoformat()
-
-
-class Diverged(RuntimeError):
-    """The replay no longer matches what was booked."""
 
 
 def _record(event: Event) -> dict:
@@ -99,7 +97,14 @@ def simulate(
             file.write(json.dumps(record) + "\n")
             file.flush()
 
-    world = World(enterprise, seed, emit, scenario, handovers)
+    records = None
+    if reader := getattr(book, "procurement", None):
+        readings = Readings(reader, path.parent / READINGS if path else None, resume)
+
+        def records(now: datetime):
+            return readings(now, replaying=len(events) < len(done))
+
+    world = World(enterprise, seed, emit, scenario, handovers, records)
     try:
         world.run(until, stop)
         if len(events) < len(done):

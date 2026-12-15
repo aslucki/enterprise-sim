@@ -81,6 +81,7 @@ uv run opslab simulate                                 # 1 January 2026 to today
 uv run opslab simulate --no-erp --scenario motor-crisis  # the same without ERPNext, in seconds
 uv run opslab compare calm baseline motor-crisis       # measures side by side
 uv run opslab advance                                  # book what happened since the last run, up to today
+uv run opslab snapshot save NAME                       # keep the company as it stands (docs/experiments.md)
 ```
 
 A run that books into ERPNext needs one without postings: `infra/erpnext/reset.sh` empties it (containers keep
@@ -116,6 +117,7 @@ An operator's screen for the 3D line with alarms, in FUXA: see [docs/scada.md](d
 | [docs/company.md](docs/company.md) | The company and the operating tensions built into it |
 | [docs/processes.md](docs/processes.md) | Core business processes, ownership and measures |
 | [docs/mail.md](docs/mail.md) | What suppliers write, and where to read it |
+| [docs/experiments.md](docs/experiments.md) | Starting from a chosen day, with ERPNext's clock set to it |
 | [docs/simulation.md](docs/simulation.md) | How the simulation behaves, its event log and limits |
 | [docs/baseline.md](docs/baseline.md) | How the company does today, and what each decision would change |
 | [docs/inspection.md](docs/inspection.md) | Experiment: finding defects in photographs of parts |

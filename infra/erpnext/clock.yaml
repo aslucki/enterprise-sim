@@ -1,0 +1,13 @@
+# On top of compose.yaml while the company is at a simulated moment. The backend answers every request, so it alone
+# needs the clock; the scheduler is stopped, it would act on the real one.
+services:
+  backend:
+    image: opslab-erpnext-clock
+    build: clock
+    environment:
+      LD_PRELOAD: /usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1
+      FAKETIME_TIMESTAMP_FILE: /clock/faketime
+      FAKETIME_NO_CACHE: "1"
+      FAKETIME_DONT_FAKE_MONOTONIC: "1"
+    volumes:
+      - ./clock/now:/clock:ro

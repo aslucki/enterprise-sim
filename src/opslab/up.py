@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 import psycopg
 
-from opslab import factory, historian, scada
+from opslab import clock, factory, historian, scada
 from opslab.advance import FOLDER
 from opslab.erp.client import Client, ErpError
 from opslab.mail import Mailbox
@@ -63,6 +63,7 @@ def systems(reset: bool, log=print) -> None:
         raise RuntimeError("Docker is needed: see README.md")
     _passwords("erpnext")
     _passwords("mail")
+    clock.real()  # an experiment may have left ERPNext in the past
     log("starting ERPNext (the first time takes some minutes)")
     _run("erpnext", "docker", "compose", "up", "--detach")
     wait("ERPNext", Client)

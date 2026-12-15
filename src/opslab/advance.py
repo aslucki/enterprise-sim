@@ -6,7 +6,7 @@ from datetime import date, datetime
 
 import httpx
 
-from opslab import rates
+from opslab import clock, rates
 from opslab.erp.actions import Books
 from opslab.erp.book import Booker
 from opslab.erp.client import Client
@@ -19,11 +19,21 @@ from opslab.sim.scenario import load_scenario
 FOLDER = RUNS / "erp"
 
 
-def advance(log=print) -> tuple[Counter, date]:
-    """What was booked, by activity, and up to which day."""
+def advance(log=print, to: datetime | None = None) -> tuple[Counter, date]:
+    """What was booked, by activity, and up to which day.
+
+    Up to now, unless `to` names a simulated moment: then up to it, with ERPNext's clock set there.
+    """
     if not (FOLDER / "events.jsonl").exists():
         raise RuntimeError("nothing to continue: run `opslab simulate` first")
     settings = json.loads((FOLDER / "run.json").read_text())
+    if to and "reached" in settings and to < datetime.fromisoformat(settings["reached"]):
+        raise RuntimeError(f"ERPNext already holds history up to {settings['reached']}")
+    # Before anything is booked, so that nothing booked lies in ERPNext's future.
+    if to:
+        clock.set_to(to)
+    else:
+        clock.real()
     enterprise, client = load(), Client()
     try:
         # From the last stored publication on, so that the request is never for an empty period.
@@ -35,8 +45,11 @@ def advance(log=print) -> tuple[Counter, date]:
     if not books.has_postings():
         raise RuntimeError("ERPNext is empty: run `opslab simulate` first")
     already = len(read_log(FOLDER / "events.jsonl"))
-    until = min(date.today(), rates.last_covered(rates.load()))
-    stop = datetime.now() if until == date.today() else None
+    if to:
+        until, stop = to.date(), to
+    else:
+        until = min(date.today(), rates.last_covered(rates.load()))
+        stop = datetime.now() if until == date.today() else None
     scenario = load_scenario(settings["scenario"])
     book = Booker(books, Post(enterprise))
     run = simulate(enterprise, until, settings["seed"], scenario, book=book, log=lambda _: None, resume=True, stop=stop)

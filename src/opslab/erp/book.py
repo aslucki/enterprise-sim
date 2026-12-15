@@ -2,6 +2,7 @@
 
 from datetime import datetime
 
+from opslab import clock
 from opslab.erp.actions import Books
 from opslab.mail import Post
 from opslab.sim.records import OrderLine, Procurement
@@ -43,7 +44,9 @@ class Booker:
         """Mail the company has sent its suppliers since they last looked, as the orders it speaks of."""
         cases = {p["order"]: case for case, p in self.purchases.items() if not case.endswith("-B")}
         letters = []
-        for supplier, name in self.post.letters(until):
+        # While ERPNext is at a simulated moment the run stands still when mail is written, so whatever is unread was
+        # sent before now; the mail server's own dates are real ones.
+        for supplier, name in self.post.letters(datetime.max if clock.current() else until):
             if order := self.books.order_state(name, supplier):
                 state, lines = order
                 letters.append({"order": cases.get(name, name), "supplier": supplier, "state": state, "lines": lines})

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import httpx
 
-from opslab import baseline, economics, factory, historian, measure, opcua, rates, session, up
+from opslab import baseline, clock, economics, factory, historian, measure, opcua, rates, session, snapshot, up
 from opslab.advance import FOLDER, advance
 from opslab.erp.actions import Books
 from opslab.erp.book import Booker
@@ -91,6 +91,7 @@ def run_simulation(args) -> None:
     scenario = load_scenario(args.scenario)
     books = None
     if not args.no_erp:
+        clock.real()
         books = Books(Client(), enterprise)
         if books.has_postings():
             raise RuntimeError("ERPNext already has postings: run infra/erpnext/reset.sh and load-erp first")
@@ -110,8 +111,8 @@ def run_simulation(args) -> None:
     print(f"\nEvent log: {run.log}")
 
 
-def catch_up() -> None:
-    new, until = advance()
+def catch_up(to: datetime | None = None) -> None:
+    new, until = advance(to=to)
     print(f"booked {sum(new.values())} new events up to {until}")
     for activity, count in sorted(new.items()):
         print(f"  {count:5}  {activity}")
@@ -180,7 +181,11 @@ def main() -> None:
     command.add_argument("--scenario", default="baseline", help="a file in scenarios/")
     command.add_argument("--seed", type=int, default=1, help="the same seed gives the same run")
     command.add_argument("--no-erp", action="store_true", help="only simulate, without ERPNext (seconds)")
-    commands.add_parser("advance", help="book in ERPNext what has happened since the last run, up to today")
+    command = commands.add_parser("advance", help="book in ERPNext what has happened since the last run, up to today")
+    command.add_argument("--to", type=datetime.fromisoformat, help='a simulated moment, e.g. "2026-09-02 08:00"')
+    command = commands.add_parser("snapshot", help="keep the company as it stands, or go back to it")
+    command.add_argument("action", choices=["save", "restore"])
+    command.add_argument("name")
     command = commands.add_parser("compare", help="run scenarios side by side, without ERPNext")
     command.add_argument("scenarios", nargs="+")
     command.add_argument("--seeds", type=int, default=5, help="runs to average per scenario")
@@ -255,6 +260,15 @@ def main() -> None:
             company_up(args)
         except (ErpError, MesError, RuntimeError, ValueError, httpx.TransportError, subprocess.CalledProcessError) as e:
             sys.exit(f"error: {e}")
+    elif args.command == "snapshot":
+        try:
+            if args.action == "save":
+                print(f"saved to {snapshot.save(args.name)}")
+            else:
+                moment = snapshot.restore(args.name)
+                print(f"the company is back at {moment:%Y-%m-%d %H:%M}, and ERPNext's clock with it")
+        except (RuntimeError, OSError, KeyError) as error:
+            sys.exit(f"error: {error}")
     elif args.command == "mes-sync":
         try:
             mes_sync(args.line)
@@ -315,7 +329,7 @@ def main() -> None:
     else:
         try:
             if args.command == "advance":
-                catch_up()
+                catch_up(args.to)
             elif args.command == "load-erp":
                 Loader(Client(), load()).run()
             else:

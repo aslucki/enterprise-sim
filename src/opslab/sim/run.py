@@ -106,7 +106,11 @@ def simulate(
     try:
         world.run(until, stop)
         if len(events) < len(done):
-            raise Diverged(f"ERPNext already holds history after {until}")
+            raise Diverged(f"ERPNext already holds history after {stop or until}")
+        if book and path:
+            reached = stop or datetime.combine(until + timedelta(days=1), datetime.min.time())
+            settings = {"scenario": name, "seed": seed, "reached": reached.isoformat(timespec="seconds")}
+            (path.parent / "run.json").write_text(json.dumps(settings))
     finally:
         if file:
             file.close()

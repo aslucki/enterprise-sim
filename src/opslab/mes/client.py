@@ -26,12 +26,21 @@ class Mes:
         env = _env()
         url = os.environ.get("OPENMES_URL") or f"http://127.0.0.1:{env.get('MES_PORT', '8081')}"
         self.http = httpx.Client(base_url=url, timeout=120, headers={"Accept": "application/json"})
-        login = self._request("POST", "/api/auth/login", json={"username": "admin", "password": env["ADMIN_PASSWORD"]})
-        self.admin = {"Authorization": f"Bearer {(login.get('data') or login)['token']}"}
+        self.password = env["ADMIN_PASSWORD"]
+        self.admin = {}
+        self._sign_in()
         self.key = {"X-Api-Key": env.get("API_KEY") or self._new_key()}
+
+    def _sign_in(self) -> None:
+        login = self._request("POST", "/api/auth/login", json={"username": "admin", "password": self.password})
+        self.admin["Authorization"] = f"Bearer {(login.get('data') or login)['token']}"
 
     def _request(self, method: str, url: str, **kwargs) -> dict:
         response = self.http.request(method, url, **kwargs)
+        if response.status_code == 401 and kwargs.get("headers") is self.admin:
+            # A token lapses after a while unused, by OpenMES's clock, which a simulated run moves by days.
+            self._sign_in()
+            response = self.http.request(method, url, **kwargs)
         if response.is_error:
             raise MesError(f"{method} {url}: {response.status_code} {response.text[:500]}")
         return response.json()

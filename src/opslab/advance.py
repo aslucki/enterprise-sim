@@ -12,6 +12,7 @@ from opslab.erp.book import Booker
 from opslab.erp.client import Client
 from opslab.erp.load import Loader
 from opslab.mail import Post
+from opslab.mes.mirror import Mirror
 from opslab.profile import load
 from opslab.sim.run import RUNS, read_log, simulate
 from opslab.sim.scenario import load_scenario
@@ -51,6 +52,12 @@ def advance(log=print, to: datetime | None = None) -> tuple[Counter, date]:
         until = min(date.today(), rates.last_covered(rates.load()))
         stop = datetime.now() if until == date.today() else None
     scenario = load_scenario(settings["scenario"])
-    book = Booker(books, Post(enterprise))
-    run = simulate(enterprise, until, settings["seed"], scenario, book=book, log=lambda _: None, resume=True, stop=stop)
+    mirror = Mirror(enterprise)
+    book = Booker(books, Post(enterprise), mirror)
+    try:
+        run = simulate(
+            enterprise, until, settings["seed"], scenario, book=book, log=lambda _: None, resume=True, stop=stop
+        )
+    finally:
+        mirror.finish(to)
     return Counter(event.activity for event in run.events[already:]), until

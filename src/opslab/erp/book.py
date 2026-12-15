@@ -10,9 +10,10 @@ from opslab.sim.world import NCR_SCRAP_SHARE, Event
 
 
 class Booker:
-    def __init__(self, books: Books, post: Post):
+    def __init__(self, books: Books, post: Post, mirror=None):
         self.books = books
         self.post = post
+        self.mirror = mirror  # told of what is made, so that a MES can follow
         self.sales: dict[str, dict] = {}
         self.purchases: dict[str, dict] = {}
         self.work: dict[str, str] = {}
@@ -28,6 +29,8 @@ class Booker:
         """Book the event and return the names of the documents created."""
         documents = self._book(event)
         self.remember(event, documents)
+        if self.mirror:
+            self.mirror(event, self.work.get(event.case))
         return documents
 
     def procurement(self) -> Procurement:

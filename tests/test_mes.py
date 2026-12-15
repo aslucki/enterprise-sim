@@ -35,3 +35,60 @@ def test_every_station_reports_its_state_and_count_from_variables_the_program_ha
         _, *path = tag["address"].split(".")
         assert all(re.search(rf"\b{name}\b", program) for name in path), tag["address"]
     assert live.reading("Main.State3", 4) == {"node_id": "Main.State3", "value": "STOPPED"}
+
+
+class FakeMes:
+    """Remembers what it was told, answers like OpenMES with one order and a route of two steps."""
+
+    def __init__(self):
+        self.calls = []
+
+    def get(self, path):
+        self.calls.append(("get", path))
+        if path.startswith("work-orders"):
+            return [{"id": 7, "order_no": "WO-1", "planned_qty": "100", "produced_qty": "0", "status": "PENDING"}]
+        if path.startswith("batches"):
+            return {"steps": [{"id": 1}, {"id": 2}]}
+        return [{"id": 3}]
+
+    def create(self, path, values):
+        self.calls.append(("create", path, values))
+        return {"id": 5}
+
+    def post(self, path, values):
+        self.calls.append(("post", path, values))
+        return {}
+
+
+def test_a_report_runs_the_steps_in_turn_between_two_moments_and_completes_the_order_at_the_end():
+    from opslab.mes.report import report
+
+    mes, moments = FakeMes(), []
+    report(mes, "WO-1", 90, 10, at=moments.append, complete=True)
+
+    posts = [call[1] for call in mes.calls if call[0] == "post"]
+    assert posts == [
+        "batch-steps/1/start",
+        "batch-steps/1/complete",
+        "batch-steps/2/start",
+        "batch-steps/2/complete",
+        "work-orders/7/scrap-entries",
+        "work-orders/7/complete",
+    ]
+    assert moments == [0, 0, 0.5, 0.5, 1, 1]
+
+
+def test_only_a_mirrored_lines_production_is_repeated():
+    from datetime import datetime
+
+    from opslab.mes.mirror import Mirror
+    from opslab.sim.world import Event
+
+    mirror = Mirror(load())
+    mirror.mes = FakeMes()  # already started
+    other = Event(datetime(2026, 9, 1, 8), "production started", "W-1", "L1", {"product": "x", "qty": 1})
+    mirror(other, "WO-1")
+    unrelated = Event(datetime(2026, 9, 1, 8), "goods received", "P-1", "L2", {})
+    mirror(unrelated, "WO-1")
+
+    assert mirror.mes.calls == []

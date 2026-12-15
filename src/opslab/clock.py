@@ -65,14 +65,27 @@ def _mes_wait() -> None:
             time.sleep(2)
 
 
+_mes_on_clock = False  # known for this process once OpenMES has been seen running with the clock
+
+
+def _mes_clocked() -> bool:
+    result = subprocess.run(["docker", "compose", "ps", "backend", "--format", "{{.Image}}"], cwd=MES,
+                            capture_output=True, text=True)  # fmt: skip
+    return MES_FILE.exists() and "openmes-clock" in result.stdout
+
+
 def _mes_set(offset: str) -> None:
-    already = MES_FILE.exists()
+    global _mes_on_clock
     MES_FILE.parent.mkdir(parents=True, exist_ok=True)
+    if _mes_on_clock or _mes_clocked():
+        MES_FILE.write_text(offset)
+        _mes_on_clock = True
+        return
     MES_FILE.write_text(offset)
-    if not already:
-        subprocess.run(["docker", "compose", "-f", "compose.yaml", "-f", "clock.yaml", "up", "--detach", "--build",
-                        "backend", "reverb"], cwd=MES, check=True, capture_output=True)  # fmt: skip
-        subprocess.run(["docker", "compose", "restart", "proxy"], cwd=MES, check=True, capture_output=True)
+    subprocess.run(["docker", "compose", "-f", "compose.yaml", "-f", "clock.yaml", "up", "--detach", "--build",
+                    "backend", "reverb"], cwd=MES, check=True, capture_output=True)  # fmt: skip
+    subprocess.run(["docker", "compose", "restart", "proxy"], cwd=MES, check=True, capture_output=True)
+    _mes_on_clock = True
     _mes_wait()
 
 
@@ -92,7 +105,22 @@ def set_to(moment: datetime) -> None:
     _wait()
 
 
+def mes_to(moment: datetime) -> bool:
+    """Set OpenMES's clock to `moment`, whatever ERPNext's is: for one event after another in a run. False when
+    OpenMES is not running."""
+    if not MES_FILE.exists() and not mes_running():
+        return False
+    _mes_set(f"{int(moment.timestamp() - time.time()):+d}")
+    return True
+
+
+def mes_real() -> None:
+    _mes_real()
+
+
 def _mes_real() -> None:
+    global _mes_on_clock
+    _mes_on_clock = False
     if not MES_FILE.exists():
         return
     MES_FILE.unlink()

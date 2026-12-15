@@ -44,6 +44,15 @@ A demo, from a clean start: run `infra/openmes/setup.sh`, then the command above
 and keep ERPNext's work order and OpenMES's order list open beside it. The first units arrive after about half a
 minute of running.
 
+## In the running company
+
+When OpenMES is running, `opslab advance` repeats L2's production in it as the simulation books it in ERPNext: the
+order when it starts, a batch through the five stations for what has been made (with scrap), and the order completed
+when it is finished. OpenMES is told, it decides nothing, and ERPNext is still written only by the simulation.
+Every event is stamped with its simulated moment: OpenMES's clock is set to it, see
+[experiments](experiments.md). Only L2 is repeated; orders made before OpenMES took part are added when they report.
+Without `--to` the events of the days since the last run are stamped with the time they were repeated.
+
 ## Limits
 
 - What is recorded stays: there is no undo short of resetting ERPNext and simulating again.

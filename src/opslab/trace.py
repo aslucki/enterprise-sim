@@ -27,6 +27,8 @@ DOCTYPES = {
     "SAL-QTN": "Quotation",
 }
 STAGES = {
+    "enquiry received": "quote",
+    "enquiry entered": "quote",
     "quotation sent": "quote",
     "sales order received": "order",
     "customer chased": "order",

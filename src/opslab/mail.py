@@ -6,7 +6,7 @@ import os
 import random
 import re
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from email import policy
 from email.message import EmailMessage
 from email.utils import format_datetime, formataddr
@@ -118,20 +118,25 @@ class Correspondence:
         return message
 
     def customer(self, data: dict, case: str, at: datetime) -> EmailMessage:
-        """An order, or a reminder about one, in the customer's words. `case` is our number for the sales order, which
+        """An order, an enquiry or a reminder about either, in the customer's words. `case` is our number for it, which
         the customer does not know: it quotes its own."""
-        customer, kind = self.customers[data["customer"]], "reminder" if data.get("reminder") else "order"
+        customer = self.customers[data["customer"]]
+        enquiry = data.get("enquiry") or "wanted_days" in data
+        kind = ("enquiry reminder" if data.get("reminder") else "enquiry") if enquiry else (
+            "reminder" if data.get("reminder") else "order"
+        )  # fmt: skip
         voice = self.voices[customer.id]
         product = self.products[data["product"]]
-        po = f"{customer.id[1:]}{at:%y}-{case[-5:]}"
+        po = f"{'RFQ' if enquiry else ''}{customer.id[1:]}{at:%y}-{case[-5:]}"
+        wanted = _as_date(data["due"]) if "due" in data else at.date() + timedelta(days=data["wanted_days"])
         facts = {
             "po": po,
             "product": product.name,
             "qty": format_number(data["qty"], voice["numbers"]),
-            "date": format_date(_as_date(data["due"]), voice["dates"]),
+            "date": format_date(wanted, voice["dates"]),
         }
         facts["lines"] = f"  {product.name}: {facts['qty']} pcs"
-        identity = f"<{po}.{kind}.{at:%Y%m%d%H%M%S}@{customer.email.split('@')[1]}>"
+        identity = f"<{po}.{kind.replace(' ', '-')}.{at:%Y%m%d%H%M%S}@{customer.email.split('@')[1]}>"
         subject, body = random.Random(identity).choice(
             [(v["subject"].format(**facts), v["body"].format(**facts)) for v in voice[kind]]
         )
@@ -145,6 +150,20 @@ class Correspondence:
                                 [line], facts=[("Delivery date", facts["date"])], department="Sales")  # fmt: skip
             content = render(document, voice["layout"], voice["numbers"], voice["dates"])
             message.add_attachment(content, maintype="application", subtype="pdf", filename=f"PO_{po}.pdf")
+        return message
+
+    def quotation(self, data: dict, number: str, at: datetime) -> EmailMessage:
+        """The answer to an enquiry: our quotation number and the lead time, with the quotation as ERPNext prints it."""
+        customer, product = self.customers[data["customer"]], self.products[data["product"]]
+        voice = self.voices[customer.id]
+        body = (
+            f"Dear {voice['contact']},\n\nThank you for your enquiry. Our quotation {number} for "
+            f"{format_number(data['qty'], voice['numbers'])} pieces of {product.name} is attached: "
+            f"EUR {format_number(data['price'], voice['numbers'], 2)} per piece, delivery {data['lead_days']} days "
+            f"after the order, valid for 30 days.\n\nKind regards,\nSales\n{self.firm.name}\n"
+        )
+        message = self._message(("Sales", self.firm.sales_email), customer.email, f"Quotation {number}", body, at)
+        message["Message-ID"] = f"<{number}.quotation.{at:%Y%m%d%H%M%S}@{self.firm.sales_email.split('@')[1]}>"
         return message
 
     def invoice(self, supplier: str, order: str, at: datetime, data: dict) -> EmailMessage:
@@ -283,6 +302,11 @@ class Post:
         message = self.writer.customer(data, case, at)
         self.sales.deliver(message, at)
         return message["Message-ID"]
+
+    def quoted(self, data: dict, number: str, at: datetime, pdf: bytes) -> None:
+        message = self.writer.quotation(data, number, at)
+        message.add_attachment(pdf, maintype="application", subtype="pdf", filename=f"{number}.pdf")
+        self.customers[data["customer"]].deliver(message, at, read=True)
 
     def order_confirmed(self, data: dict, number: str, delivery: date, at: datetime, pdf: bytes) -> None:
         """Kept in the customer's mailbox as read: the simulation's customer already knows."""

@@ -657,6 +657,28 @@ C02:  # Brenner Fluid Control
         Hello,
         no answer yet to our order {po}, wanted {date}. Is it in your system?
         K. Brenner
+  enquiry:
+    - subject: "Request for quotation {po}"
+      body: |
+        Good day,
+        please quote {qty} pieces of {product}, delivery as soon as possible, our lead time is {date}.
+        Prices in EUR, please state the lead time.
+        Katja Brenner, Purchasing, Brenner Fluid Control
+    - subject: "Quotation request {po}"
+      body: |
+        Good day,
+        could you send an offer for {product}, {qty} pieces, for delivery around {date}?
+        K. Brenner
+  enquiry reminder:
+    - subject: "Request {po}: still no quotation"
+      body: |
+        Good day,
+        we asked for a quotation on {product} ({po}) and have had no answer. Please send it this week.
+        K. Brenner
+    - subject: "Re: Quotation request {po}"
+      body: |
+        Good day, we are waiting for your offer for {qty} pieces of {product} ({po}).
+        K. Brenner
 C03:  # Ostra Agri Machinery
   contact: Jan Kowal
   dates: long
@@ -684,6 +706,27 @@ C03:  # Ostra Agri Machinery
       body: |
         Hello,
         can you confirm order {po} ({product}, {qty} pcs, {date})? The season is close.
+        Jan Kowal
+  enquiry:
+    - subject: "Enquiry {po}"
+      body: |
+        Hello,
+        please send us a price for {qty} pcs of {product}. We need them around {date}.
+        Jan Kowal, Ostra Agri Machinery
+    - subject: "Price and lead time?"
+      body: |
+        Hello,
+        how much for {product}, {qty} pcs, and how fast? Our reference {po}.
+        Jan
+  enquiry reminder:
+    - subject: "Re: Enquiry {po}"
+      body: |
+        Hello, did you get our enquiry for {product}? We need the offer to plan. Reference {po}.
+        Jan
+    - subject: "Enquiry {po} - reminder"
+      body: |
+        Hello,
+        we are still waiting for the price of {qty} pcs of {product}.
         Jan Kowal
 C04:  # Nordheim Furniture Systems
   contact: Elin Berg
@@ -715,6 +758,28 @@ C04:  # Nordheim Furniture Systems
         Hi,
         Please confirm PO {po} ({product}, {qty} pcs) for {date}.
         Regards, Elin Berg
+  enquiry:
+    - subject: "RFQ {po}"
+      body: |
+        Hi,
+        RFQ {po}: {qty} pcs of {product}, needed around {date}.
+        Please send your best price and lead time.
+        Elin Berg, Nordheim Furniture Systems
+    - subject: "Quote request for {product}"
+      body: |
+        Hi,
+        can we get a quote for {qty} x {product}? Reference {po}.
+        Elin
+  enquiry reminder:
+    - subject: "RFQ {po} - no reply yet"
+      body: |
+        Hi,
+        We have not received a quote for RFQ {po}. Please send it as soon as you can.
+        Elin
+    - subject: "Reminder: quote for {product}"
+      body: |
+        Hi, a reminder about {po}: we need the quote for {qty} x {product} to decide.
+        Elin Berg
 C05:  # Calder Care Beds
   contact: Sanne de Vries
   dates: long
@@ -744,6 +809,28 @@ C05:  # Calder Care Beds
         Dear sir or madam,
         a reminder about our order {po} ({product}, {qty}, {date}). We are waiting for your answer.
         S. de Vries
+  enquiry:
+    - subject: "Request for offer {po}"
+      body: |
+        Dear colleagues,
+        we would like an offer for {qty} pieces of {product}, wanted around {date}.
+        Our reference: {po}.
+        Sanne de Vries, Calder Care Beds
+    - subject: "Offer for {product}"
+      body: |
+        Dear sir or madam,
+        please send us your price and delivery time for {qty} pieces of {product}. Reference {po}.
+        Sanne de Vries
+  enquiry reminder:
+    - subject: "Request for offer {po}: reminder"
+      body: |
+        Dear colleagues,
+        we have not received your offer for {product} yet. Please send it soon.
+        Sanne de Vries
+    - subject: "Offer {po}"
+      body: |
+        Dear sir or madam, a reminder: we are waiting for the offer for {qty} pieces of {product}.
+        S. de Vries
 C06:  # Vestra Appliances
   contact: Marek Vesely
   dates: dotted
@@ -772,6 +859,27 @@ C06:  # Vestra Appliances
       body: |
         Hello,
         is order {po} ({product}, {qty} pcs) confirmed for {date}? Production is waiting.
+        M. Vesely
+  enquiry:
+    - subject: "Enquiry {po}"
+      body: |
+        Hello,
+        please quote {qty} pcs of {product} for around {date}.
+        Marek Vesely, Vestra Appliances
+    - subject: "Quote needed: {product}"
+      body: |
+        Hello,
+        I need a price for {qty} pcs of {product}, reference {po}. What is your lead time?
+        Marek
+  enquiry reminder:
+    - subject: "Re: Enquiry {po}"
+      body: |
+        Hello, I did not get your quote for {product} ({po}). Please send it.
+        Marek
+    - subject: "Quote {po}?"
+      body: |
+        Hello,
+        is the quote for {qty} pcs of {product} coming? We need to order soon.
         M. Vesely
 C07:  # Automation Depot, distributor
   contact: Chris Lowe

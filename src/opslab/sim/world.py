@@ -209,6 +209,9 @@ class World:
         self.freight_due = 0.0
         self.claims_due = 0.0
         self.sales_orders: list[SalesOrder] = []
+        self.waiting_enquiries: dict[str, dict] = {}  # asked for, not yet entered: case -> what was asked
+        self.enquiry_sent: dict[str, datetime] = {}
+        self.enquiry_chased: dict[str, date] = {}
         self.orders_inbox: list[OrderMail] = []  # what customers sent and the clerk has not read yet
         self.queue: list[WorkOrder] = []
         self.in_production: dict[str, int] = Counter()
@@ -486,7 +489,7 @@ class World:
         self.emit("sales order received", order.id, "customer", **data)
         self._mail_to_sales(order.id)
 
-    def _mail_to_sales(self, case: str) -> None:
+    def _mail_to_sales(self, case: str, enquiry: bool = False) -> None:
         rules, chance = self.scenario.policy, self.chance["clerk"]
         # Both are drawn for every message, so that a more careful clerk meets the same ones.
         late, overlooked = chance.random(), chance.random()
@@ -494,7 +497,7 @@ class World:
         due = self.now.date()
         for _ in range(days if late < rules.order_late else 0):
             due = working_day_from(due + timedelta(days=1))
-        self.orders_inbox.append(OrderMail(case, self.now, due, overlooked < rules.order_overlooked))
+        self.orders_inbox.append(OrderMail(case, self.now, due, overlooked < rules.order_overlooked, enquiry))
 
     def read_orders(self) -> None:
         today = self.now.date()
@@ -508,6 +511,16 @@ class World:
         chance = self.chance["clerk"]
         for message in messages:
             yield self.env.timeout(chance.randrange(3, 12))
+            if message.enquiry:
+                self.emit("order mail read", message.case, "sales", written=message.written,
+                          overlooked=message.overlooked)  # fmt: skip
+                asked = self.waiting_enquiries.get(message.case)
+                if message.overlooked or asked is None:
+                    continue
+                yield self.env.timeout(chance.randrange(2, 6))
+                del self.waiting_enquiries[message.case]
+                self.emit("enquiry entered", message.case, "sales", **asked)
+                continue
             order = next(o for o in self.sales_orders if o.id == message.case)
             self.emit("order mail read", order.id, "sales", written=message.written, overlooked=message.overlooked)
             if message.overlooked or order.entered:
@@ -533,6 +546,15 @@ class World:
             self.emit("customer chased", order.id, "customer", customer=order.customer, product=order.product,
                       qty=order.qty, due=order.due)  # fmt: skip
             self.orders_inbox.append(OrderMail(order.id, self.now, working_day_from(today + timedelta(days=1)), False))
+        for case, asked in self.waiting_enquiries.items():
+            if self.now - self.enquiry_sent[case] < wait or (today - self.enquiry_chased.get(case, date.min)).days < 7:
+                continue
+            self.enquiry_chased[case] = today
+            self.emit("customer chased", case, "customer", customer=asked["customer"], product=asked["product"],
+                      qty=asked["qty"], wanted_days=asked["wanted_days"], enquiry=True)  # fmt: skip
+            self.orders_inbox.append(
+                OrderMail(case, self.now, working_day_from(today + timedelta(days=1)), False, True)
+            )
 
     def enquiries(self):
         """B2B customers ask for quotations for the part of their needs they have not contracted."""
@@ -565,13 +587,22 @@ class World:
     def enquiry(self, customer: str, product: str, qty: int, speed: float, luck: float, deciding: int) -> None:
         case = self.next_id("QT")
         wanted = self.customers[customer].lead_time_days
-        self.emit("enquiry received", case, "sales", customer=customer, product=product, qty=qty, wanted_days=wanted)
+        asked = {"customer": customer, "product": product, "qty": qty, "wanted_days": wanted}
+        self.emit("enquiry received", case, "customer", **asked)
+        self.waiting_enquiries[case] = asked
+        self.enquiry_sent[case] = self.now
+        self._mail_to_sales(case, enquiry=True)
         first, last = self.scenario.policy.quote_days
         # A short-handed sales office answers later.
         days = first + int(speed * (last - first + 1)) + round(10 * (1 / self.cover["sales"] - 1))
         sent = self.moment(_working_days_after(self.now.date(), days), 14, stream="enquiries")
 
         def send():
+            if case in self.waiting_enquiries:
+                # Nobody has entered the enquiry yet, so there is nothing to answer.
+                tomorrow = working_day_from(self.now.date() + timedelta(days=1))
+                self.later(self.moment(tomorrow, 14, stream="clerk"), send)
+                return
             price = round(self.products[product].price * self.scenario.policy.quote_price, 2)
             offered = max(wanted, math.ceil(self.backlog_days(self.products[product].line)))
             self.emit("quotation sent", case, "sales", customer=customer, product=product, qty=qty, price=price,

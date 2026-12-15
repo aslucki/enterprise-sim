@@ -72,6 +72,11 @@ are not read yet. When an order is entered the customer is sent a confirmation w
 kept in the customer's mailbox as read; the customer's own order number is in it. History simulated before this was
 added has none.
 
+B2B customers ask for quotations by mail too, in their own words. The clerk enters the enquiry as an opportunity in
+ERPNext; the quotation can only be written once it is there, so an enquiry left lying delays the answer, and the customer
+writes again after three days. The quotation goes to the customer as ERPNext prints it, and a won quotation comes back
+as an order. A lost one is not told to the company: ERPNext marks it lost at once.
+
 ## Limits
 
 Suppliers do not understand what a message says beyond the order number: no questions, negotiation or requested dates.

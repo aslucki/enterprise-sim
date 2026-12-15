@@ -9,7 +9,8 @@ from datetime import date, datetime
 
 @dataclass(frozen=True)
 class OrderMail:
-    case: str  # the sales order it is about
+    case: str  # the sales order, or the enquiry, it is about
     written: datetime
     due: date  # the first day it gets looked at
     overlooked: bool  # read, and nothing done about it
+    enquiry: bool = False  # a request for a quotation, not an order

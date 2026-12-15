@@ -59,3 +59,27 @@ def test_a_confirmation_names_both_order_numbers_and_the_delivery_day():
 
     assert message["To"] == "purchasing@brenner-fluid-control.example"
     assert "SAL-ORD-2026-00123" in message["Subject"] and "20.03.2026" in body
+
+
+def test_no_quotation_goes_out_before_the_enquiry_is_entered():
+    _, events = run(order_overlooked=0.5, order_late=0.5, order_chase_days=2)
+    entered = {e.case: e.time for e in events if e.activity == "enquiry entered"}
+    quoted = {e.case: e.time for e in events if e.activity == "quotation sent"}
+    asked = {e.case for e in events if e.activity == "enquiry received"}
+
+    assert quoted and len(entered) <= len(asked)
+    assert all(case in entered and entered[case] < quoted[case] for case in quoted)
+
+
+def test_an_enquiry_and_its_quotation_are_written_in_the_customers_and_the_companys_words():
+    writer = Correspondence(load())
+    at = datetime(2026, 3, 9, 7, 30)
+    data = {"customer": "C02", "product": "SAM", "qty": 700, "wanted_days": 14}
+
+    enquiry = writer.customer(data, "QT-00007", at)
+    chaser = writer.customer(data | {"reminder": True}, "QT-00007", at)
+    answer = writer.quotation(data | {"price": 9.5, "lead_days": 12}, "SAL-QTN-2026-00007", at)
+
+    assert "RFQ" in enquiry["Message-ID"] and not list(enquiry.iter_attachments())
+    assert enquiry["Subject"] != chaser["Subject"] and "00007" in chaser["Message-ID"]
+    assert answer["To"] == "purchasing@brenner-fluid-control.example" and "12 days" in answer.get_content()

@@ -73,9 +73,9 @@ class Booker:
             return
         first, case = documents[0], event.case
         match event.activity:
-            case "supplier wrote" | "sales order received" | "customer chased":
+            case "supplier wrote" | "sales order received" | "customer chased" | "enquiry received":
                 self.messages[case, event.time] = first
-            case "enquiry received":
+            case "enquiry entered":
                 self.enquiries[case] = {"opportunity": first}
             case "quotation sent":
                 self.enquiries[case]["quotation"] = first
@@ -122,11 +122,14 @@ class Booker:
                 return books.open_company(data["parts"], data["finished"], data["cash_eur"], at)
 
             case "enquiry received":
+                return [self.post.customer_wrote(data, case, at)]
+            case "enquiry entered":
                 name = books.opportunity(data["customer"], data["product"], data["qty"], at)
             case "quotation sent":
                 opportunity = self.enquiries[case]["opportunity"]
                 name = books.quotation(opportunity, data["customer"], data["product"], data["qty"], data["price"], at,
                                        data["lead_days"])  # fmt: skip
+                self.post.quoted(data, name, at, books.quotation_pdf(name))
             case "quotation lost":
                 books.lose(self.enquiries[case]["quotation"], data["reason"], data["competitor"])
                 return []

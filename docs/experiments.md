@@ -32,3 +32,18 @@ ERPNext's database, all mailboxes and the run's history, in `data/snapshots/`, a
 running when saving. Not the historian or SCADA. A snapshot saved without OpenMES leaves OpenMES as it is.
 Saving takes seconds, restoring under a minute. A snapshot fits the code and company definition it was made with:
 after changing either, the replay refuses and the snapshot has to be made again.
+
+## One order from call-off to payment
+
+```bash
+uv run opslab snapshot restore before-crisis        # or any saved day
+uv run opslab advance --to "2026-09-25 08:00"       # three weeks, a few minutes
+uv run opslab trace                                 # the latest OEM order; or name one: trace SO-00575
+```
+
+`trace` follows a sales order through the run's event log: the quotation if there was one, the work orders whose output
+was shipped for it, the production on the line, the parts those were made of and the purchase orders and deliveries
+behind them, nonconformities and complaints, shipment, invoice and payment. It then looks every document up in ERPNext
+and the line's work orders up in OpenMES (L2 only, see [mes](mes.md)), and checks that things happened in a possible
+order: parts before use, goods made before shipping, invoice after shipment, payment after invoice. What disagrees is
+listed; otherwise it says `all agree`. It changes nothing, so going back is the snapshot restore above.

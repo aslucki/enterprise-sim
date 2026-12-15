@@ -7,7 +7,7 @@ from pathlib import Path
 
 import httpx
 
-from opslab import baseline, clock, economics, factory, historian, measure, opcua, rates, session, snapshot, up
+from opslab import baseline, clock, economics, factory, historian, measure, opcua, rates, session, snapshot, trace, up
 from opslab.advance import FOLDER, advance
 from opslab.erp.actions import Books
 from opslab.erp.book import Booker
@@ -17,7 +17,7 @@ from opslab.mail import Post
 from opslab.mes import sync
 from opslab.mes.client import Mes, MesError
 from opslab.profile import DEFAULT_PATH, Enterprise, load
-from opslab.sim.run import compare, report, simulate
+from opslab.sim.run import compare, read_log, report, simulate
 from opslab.sim.scenario import load_scenario
 
 
@@ -118,6 +118,23 @@ def catch_up(to: datetime | None = None) -> None:
         print(f"  {count:5}  {activity}")
 
 
+def follow(order: str | None) -> None:
+    events = read_log(FOLDER / "events.jsonl")
+    order = order or trace.pick(events, load())
+    steps = trace.chain(events, order)
+    print(f"{order}\n")
+    print("\n".join(trace.lines(steps)))
+    try:
+        mes = Mes()
+    except (MesError, OSError, httpx.HTTPError):
+        mes = None
+    if mes:
+        print("\nOpenMES:\n  " + "\n  ".join(trace.mes_notes(steps, mes) or ["no work order on a line it follows"]))
+    problems = trace.order_problems(steps) + trace.verify(steps, Client(), mes)
+    print(f"\nchecked against ERPNext{' and OpenMES' if mes else ' (OpenMES is not running)'}:", end=" ")
+    print("\n  " + "\n  ".join(problems) if problems else "all agree")
+
+
 def mes_sync(line_id: str) -> None:
     enterprise, mes = load(), Mes()
     line = next((line for line in enterprise.lines if line.id == line_id), None)
@@ -183,6 +200,8 @@ def main() -> None:
     command.add_argument("--no-erp", action="store_true", help="only simulate, without ERPNext (seconds)")
     command = commands.add_parser("advance", help="book in ERPNext what has happened since the last run, up to today")
     command.add_argument("--to", type=datetime.fromisoformat, help='a simulated moment, e.g. "2026-09-02 08:00"')
+    command = commands.add_parser("trace", help="follow a sales order from quotation to payment and check the systems")
+    command.add_argument("order", nargs="?", help="a sales order such as SO-00474; default: the latest OEM order")
     command = commands.add_parser("snapshot", help="keep the company as it stands, or go back to it")
     command.add_argument("action", choices=["save", "restore"])
     command.add_argument("name")
@@ -260,6 +279,8 @@ def main() -> None:
             company_up(args)
         except (ErpError, MesError, RuntimeError, ValueError, httpx.TransportError, subprocess.CalledProcessError) as e:
             sys.exit(f"error: {e}")
+    elif args.command == "trace":
+        follow(args.order)
     elif args.command == "snapshot":
         try:
             if args.action == "save":

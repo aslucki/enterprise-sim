@@ -68,7 +68,9 @@ not in the books after three days writes again. A simulated clerk reads the mail
 mail read and enters the order in ERPNext, unless it is left for a few days (a tenth of the orders) or forgotten (3%).
 Until it is entered the company knows nothing of the order: planning and shipping read the open orders and the day each
 is to leave from ERPNext. A date changed by hand there changes when the goods leave; quantity changes and cancellations
-are not read yet. The company does not confirm orders to customers yet.
+are not read yet. When an order is entered the customer is sent a confirmation with the order as ERPNext prints it,
+kept in the customer's mailbox as read; the customer's own order number is in it. History simulated before this was
+added has none.
 
 ## Limits
 

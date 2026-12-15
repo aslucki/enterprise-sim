@@ -416,6 +416,10 @@ class Books:
         )
         return sorted((r["name"], r["delivery_date"]) for r in rows)
 
+    def sales_order_pdf(self, name: str) -> bytes:
+        """The order as ERPNext prints it, to send as a confirmation."""
+        return self.erp.pdf("Sales Order", name)
+
     def order_pdf(self, name: str) -> bytes:
         """The order as ERPNext prints it."""
         return self.erp.pdf("Purchase Order", name)

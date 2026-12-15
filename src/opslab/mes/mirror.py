@@ -4,11 +4,14 @@ OpenMES is told what was made and when, but decides nothing: the simulator stays
 OpenMES takes the time from its own clock, which is set to each event's moment (see clock.mes_to).
 """
 
+import warnings
 from datetime import datetime
+
+import httpx
 
 from opslab import clock
 from opslab.mes import sync
-from opslab.mes.client import Mes
+from opslab.mes.client import Mes, MesError
 from opslab.mes.report import report
 from opslab.profile import Enterprise
 
@@ -19,12 +22,20 @@ class Mirror:
     def __init__(self, enterprise: Enterprise):
         self.enterprise = enterprise
         self.mes: Mes | None = None
-        self.used = False
+        self.failed = False
 
     def __call__(self, event, order: str | None) -> None:
-        """`order` is the work order's name in ERPNext."""
-        if event.actor not in LINES or event.activity not in ACTIVITIES or order is None:
+        """`order` is the work order's name in ERPNext. OpenMES only follows: when it cannot, it is left behind rather
+        than stopping the books halfway through an event."""
+        if self.failed or event.actor not in LINES or event.activity not in ACTIVITIES or order is None:
             return
+        try:
+            self._follow(event, order)
+        except (MesError, httpx.HTTPError) as error:
+            self.failed = True
+            warnings.warn(f"OpenMES stopped following at {event.time:%Y-%m-%d %H:%M}: {error}", stacklevel=2)
+
+    def _follow(self, event, order: str) -> None:
         if not (mes := self._start(event.time)):
             return
         data = event.data

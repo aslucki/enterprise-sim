@@ -48,3 +48,14 @@ def test_customers_write_in_their_own_words_and_attach_the_order():
     assert [part.get_content_type() for part in order.iter_attachments()] == ["application/pdf"]
     assert not list(chaser.iter_attachments())
     assert writer.customer(data, "SO-00123", at)["Message-ID"] == order["Message-ID"]
+
+
+def test_a_confirmation_names_both_order_numbers_and_the_delivery_day():
+    writer = Correspondence(load())
+    data = {"customer": "C02", "case": "SO-00123", "written": datetime(2026, 3, 9, 7, 30)}
+
+    message = writer.confirmation(data, "SAL-ORD-2026-00123", date(2026, 3, 20), datetime(2026, 3, 9, 9, 0))
+    body = message.get_content()
+
+    assert message["To"] == "purchasing@brenner-fluid-control.example"
+    assert "SAL-ORD-2026-00123" in message["Subject"] and "20.03.2026" in body

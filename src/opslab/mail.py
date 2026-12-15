@@ -180,6 +180,22 @@ class Correspondence:
         self._attach(message, supplier, note)
         return message
 
+    def confirmation(self, data: dict, number: str, delivery: date, at: datetime) -> EmailMessage:
+        """What sales answers an order with: our number for it, the customer's own, and the day it will leave."""
+        customer = self.customers[data["customer"]]
+        voice = self.voices[customer.id]
+        po = f"{customer.id[1:]}{_as_date(data['written']):%y}-{data['case'][-5:]}"
+        day = format_date(delivery, voice["dates"])
+        body = (
+            f"Dear {voice['contact']},\n\nThank you for your order {po}. We have entered it as {number}; the order "
+            f"confirmation is attached. Delivery: {day}.\n\nKind regards,\nSales\n{self.firm.name}\n"
+        )
+        message = self._message(
+            ("Sales", self.firm.sales_email), customer.email, f"Order confirmation {number} (your {po})", body, at
+        )
+        message["Message-ID"] = f"<{number}.confirmation.{at:%Y%m%d%H%M%S}@{self.firm.sales_email.split('@')[1]}>"
+        return message
+
     def company(self, supplier: str, order: str, kind: str, at: datetime) -> EmailMessage:
         """What the simulated buyer sends about one of the orders."""
         party = self.suppliers[supplier]
@@ -255,6 +271,7 @@ class Post:
         self.purchasing = Mailbox(enterprise.company.purchasing_email)
         self.accounts = Mailbox(enterprise.company.accounts_email)
         self.sales = Mailbox(enterprise.company.sales_email)
+        self.customers = {c.id: Mailbox(c.email) for c in enterprise.customers}
         self.suppliers = {s.id: Mailbox(s.email) for s in enterprise.suppliers}
 
     def supplier_wrote(self, data: dict, order: str, at: datetime) -> str:
@@ -266,6 +283,12 @@ class Post:
         message = self.writer.customer(data, case, at)
         self.sales.deliver(message, at)
         return message["Message-ID"]
+
+    def order_confirmed(self, data: dict, number: str, delivery: date, at: datetime, pdf: bytes) -> None:
+        """Kept in the customer's mailbox as read: the simulation's customer already knows."""
+        message = self.writer.confirmation(data, number, delivery, at)
+        message.add_attachment(pdf, maintype="application", subtype="pdf", filename=f"{number}.pdf")
+        self.customers[data["customer"]].deliver(message, at, read=True)
 
     def company_wrote(self, supplier: str, order: str, kind: str, at: datetime, pdf: bytes | None = None) -> None:
         """Kept in the supplier's mailbox as read: the simulation's supplier already knows."""
@@ -294,5 +317,5 @@ class Post:
         self.sales.mark_read(message_id)
 
     def empty(self) -> None:
-        for mailbox in [self.purchasing, self.sales, self.accounts, *self.suppliers.values()]:
+        for mailbox in [self.purchasing, self.sales, self.accounts, *self.suppliers.values(), *self.customers.values()]:
             mailbox.empty()

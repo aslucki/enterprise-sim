@@ -29,7 +29,8 @@ class Mes:
         self.password = env["ADMIN_PASSWORD"]
         self.admin = {}
         self._sign_in()
-        self.key = {"X-Api-Key": env.get("API_KEY") or self._new_key()}
+        self.key = {}
+        self.key["X-Api-Key"] = env.get("API_KEY") or self._new_key()
 
     def _sign_in(self) -> None:
         login = self._request("POST", "/api/auth/login", json={"username": "admin", "password": self.password})
@@ -40,6 +41,10 @@ class Mes:
         if response.status_code == 401 and kwargs.get("headers") is self.admin:
             # A token lapses after a while unused, by OpenMES's clock, which a simulated run moves by days.
             self._sign_in()
+            response = self.http.request(method, url, **kwargs)
+        elif response.status_code == 401 and kwargs.get("headers") is self.key:
+            # A restored snapshot has the database of its day, which does not know the key made since.
+            self.key["X-Api-Key"] = self._new_key()
             response = self.http.request(method, url, **kwargs)
         if response.is_error:
             raise MesError(f"{method} {url}: {response.status_code} {response.text[:500]}")

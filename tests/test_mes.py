@@ -92,3 +92,23 @@ def test_only_a_mirrored_lines_production_is_repeated():
     mirror(unrelated, "WO-1")
 
     assert mirror.mes.calls == []
+
+
+def test_a_mes_that_cannot_follow_is_left_behind_without_stopping_the_books():
+    from datetime import datetime
+
+    import pytest
+
+    from opslab.mes.client import MesError
+    from opslab.mes.mirror import Mirror
+    from opslab.sim.world import Event
+
+    mirror = Mirror(load())
+    mirror.mes = FakeMes()
+    mirror.mes.erp_import = lambda *args: (_ for _ in ()).throw(MesError("down"))
+    event = Event(datetime(2026, 9, 1, 8), "production started", "WO-1", "L2", {"product": "SAM", "qty": 1})
+    with pytest.warns(UserWarning, match="stopped following"):
+        mirror(event, "MFG-WO-1")
+    mirror(event, "MFG-WO-1")  # silent now
+
+    assert mirror.failed

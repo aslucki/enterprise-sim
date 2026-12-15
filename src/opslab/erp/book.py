@@ -147,6 +147,7 @@ class Booker:
                     name = books.order_from_quotation(self.enquiries[data["quotation"]]["quotation"], at, due)
                 else:
                     name = books.sales_order(data["customer"], data["product"], data["qty"], at, due, data["price"])
+                self.post.order_confirmed(data | {"case": case}, name, due, at, books.sales_order_pdf(name))
             case "goods shipped":
                 name = books.deliver(self.sales[case]["order"], data["product"], at)
             case "sales invoice issued":

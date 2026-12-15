@@ -141,12 +141,12 @@ class Booker:
                 self.post.order_read(self.messages[case, data["written"]])
                 return []
             case "sales order entered":
+                # ERPNext takes no delivery date before the day of entry; an order entered late says today.
+                due = max(data["due"], at.date())
                 if "quotation" in data:
-                    name = books.order_from_quotation(self.enquiries[data["quotation"]]["quotation"], at, data["due"])
+                    name = books.order_from_quotation(self.enquiries[data["quotation"]]["quotation"], at, due)
                 else:
-                    name = books.sales_order(
-                        data["customer"], data["product"], data["qty"], at, data["due"], data["price"]
-                    )
+                    name = books.sales_order(data["customer"], data["product"], data["qty"], at, due, data["price"])
             case "goods shipped":
                 name = books.deliver(self.sales[case]["order"], data["product"], at)
             case "sales invoice issued":

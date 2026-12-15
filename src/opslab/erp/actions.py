@@ -416,6 +416,12 @@ class Books:
         )
         return sorted((r["name"], r["delivery_date"]) for r in rows)
 
+    def delivery_note_pdf(self, name: str) -> bytes:
+        return self.erp.pdf("Delivery Note", name)
+
+    def sales_invoice_pdf(self, name: str) -> bytes:
+        return self.erp.pdf("Sales Invoice", name)
+
     def quotation_pdf(self, name: str) -> bytes:
         return self.erp.pdf("Quotation", name)
 

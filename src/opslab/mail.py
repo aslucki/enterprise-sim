@@ -127,7 +127,7 @@ class Correspondence:
         )  # fmt: skip
         voice = self.voices[customer.id]
         product = self.products[data["product"]]
-        po = f"{'RFQ' if enquiry else ''}{customer.id[1:]}{at:%y}-{case[-5:]}"
+        po = ("RFQ" if enquiry else "") + self.po(customer.id, case, at)
         wanted = _as_date(data["due"]) if "due" in data else at.date() + timedelta(days=data["wanted_days"])
         facts = {
             "po": po,
@@ -199,11 +199,45 @@ class Correspondence:
         self._attach(message, supplier, note)
         return message
 
+    def po(self, customer: str, case: str, written: datetime | str) -> str:
+        """The customer's own number for an order: the year it was written and our number's tail."""
+        return f"{customer[1:]}{_as_date(written):%y}-{case[-5:]}"
+
+    def dispatch(self, data: dict, po: str, note: str, at: datetime) -> EmailMessage:
+        """The dispatch advice, with the delivery note as ERPNext prints it attached by the caller."""
+        customer, product = self.customers[data["customer"]], self.products[data["product"]]
+        voice = self.voices[customer.id]
+        late = f" We are sorry that it is {data['days_late']} days late." if data["days_late"] else ""
+        body = (
+            f"Dear {voice['contact']},\n\nYour order {po} has left our warehouse: "
+            f"{format_number(data['qty'], voice['numbers'])} pieces of {product.name}, delivery note {note}, attached. "
+            f"It was due {format_date(_as_date(data['due']), voice['dates'])}.{late}\n\nKind regards,\n"
+            f"Logistics\n{self.firm.name}\n"
+        )
+        message = self._message(("Logistics", self.firm.sales_email), customer.email,
+                                f"Dispatch advice {note} (your order {po})", body, at)  # fmt: skip
+        message["Message-ID"] = f"<{note}.dispatch.{at:%Y%m%d%H%M%S}@{self.firm.sales_email.split('@')[1]}>"
+        return message
+
+    def sales_invoice(self, data: dict, po: str, number: str, at: datetime) -> EmailMessage:
+        customer = self.customers[data["customer"]]
+        voice = self.voices[customer.id]
+        due = format_date(_as_date(data["due"]), voice["dates"])
+        body = (
+            f"Dear {voice['contact']},\n\nPlease find our invoice {number} for your order {po} attached, "
+            f"EUR {format_number(data['amount'], voice['numbers'], 2)}. Payment is due {due}.\n\n"
+            f"Kind regards,\nAccounts\n{self.firm.name}\n"
+        )
+        message = self._message(("Accounts", self.firm.accounts_email), customer.email,
+                                f"Invoice {number} (your order {po})", body, at)  # fmt: skip
+        message["Message-ID"] = f"<{number}.invoice.{at:%Y%m%d%H%M%S}@{self.firm.accounts_email.split('@')[1]}>"
+        return message
+
     def confirmation(self, data: dict, number: str, delivery: date, at: datetime) -> EmailMessage:
         """What sales answers an order with: our number for it, the customer's own, and the day it will leave."""
         customer = self.customers[data["customer"]]
         voice = self.voices[customer.id]
-        po = f"{customer.id[1:]}{_as_date(data['written']):%y}-{data['case'][-5:]}"
+        po = self.po(customer.id, data["case"], data["written"])
         day = format_date(delivery, voice["dates"])
         body = (
             f"Dear {voice['contact']},\n\nThank you for your order {po}. We have entered it as {number}; the order "
@@ -305,6 +339,16 @@ class Post:
 
     def quoted(self, data: dict, number: str, at: datetime, pdf: bytes) -> None:
         message = self.writer.quotation(data, number, at)
+        message.add_attachment(pdf, maintype="application", subtype="pdf", filename=f"{number}.pdf")
+        self.customers[data["customer"]].deliver(message, at, read=True)
+
+    def dispatched(self, data: dict, po: str, note: str, at: datetime, pdf: bytes) -> None:
+        message = self.writer.dispatch(data, po, note, at)
+        message.add_attachment(pdf, maintype="application", subtype="pdf", filename=f"{note}.pdf")
+        self.customers[data["customer"]].deliver(message, at, read=True)
+
+    def invoiced(self, data: dict, po: str, number: str, at: datetime, pdf: bytes) -> None:
+        message = self.writer.sales_invoice(data, po, number, at)
         message.add_attachment(pdf, maintype="application", subtype="pdf", filename=f"{number}.pdf")
         self.customers[data["customer"]].deliver(message, at, read=True)
 

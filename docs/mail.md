@@ -77,6 +77,9 @@ ERPNext; the quotation can only be written once it is there, so an enquiry left 
 writes again after three days. The quotation goes to the customer as ERPNext prints it, and a won quotation comes back
 as an order. A lost one is not told to the company: ERPNext marks it lost at once.
 
+When goods leave, the customer gets a dispatch advice with the delivery note, and the invoice follows by mail a little
+later, both as ERPNext prints them and quoting the customer's own order number. Payments are not mailed.
+
 ## Limits
 
 Suppliers do not understand what a message says beyond the order number: no questions, negotiation or requested dates.

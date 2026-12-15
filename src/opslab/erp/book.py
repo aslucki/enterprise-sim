@@ -82,7 +82,11 @@ class Booker:
             case "investment made":
                 self.investments[case] = first
             case "sales order entered":
-                self.sales[case] = {"order": first, "product": event.data["product"]}
+                self.sales[case] = {
+                    "order": first,
+                    "product": event.data["product"],
+                    "po": self.post.writer.po(event.data["customer"], case, event.data["written"]),
+                }
             case "sales invoice issued":
                 self.sales[case]["invoice"] = first
             case "purchase order sent" | "order received":
@@ -153,9 +157,11 @@ class Booker:
                 self.post.order_confirmed(data | {"case": case}, name, due, at, books.sales_order_pdf(name))
             case "goods shipped":
                 name = books.deliver(self.sales[case]["order"], data["product"], at)
+                self.post.dispatched(data, self.sales[case]["po"], name, at, books.delivery_note_pdf(name))
             case "sales invoice issued":
                 sale = self.sales[case]
                 name = books.sales_invoice(sale["order"], data["customer"], sale["product"], at)
+                self.post.invoiced(data, sale["po"], name, at, books.sales_invoice_pdf(name))
             case "customer paid":
                 name = books.pay("Sales Invoice", self.sales[case]["invoice"], at)
 

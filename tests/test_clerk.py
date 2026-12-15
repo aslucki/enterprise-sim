@@ -83,3 +83,18 @@ def test_an_enquiry_and_its_quotation_are_written_in_the_customers_and_the_compa
     assert "RFQ" in enquiry["Message-ID"] and not list(enquiry.iter_attachments())
     assert enquiry["Subject"] != chaser["Subject"] and "00007" in chaser["Message-ID"]
     assert answer["To"] == "purchasing@brenner-fluid-control.example" and "12 days" in answer.get_content()
+
+
+def test_dispatch_advice_and_invoice_quote_the_customers_order_number_and_the_figures():
+    writer = Correspondence(load())
+    po = writer.po("C02", "SO-00123", datetime(2026, 3, 9, 7, 30))
+    shipped = {"customer": "C02", "product": "SAM", "qty": 700, "due": date(2026, 3, 20), "days_late": 2}
+    billed = {"customer": "C02", "amount": 7000.5, "due": date(2026, 4, 19)}
+
+    note = writer.dispatch(shipped, po, "MAT-DN-2026-00001", datetime(2026, 3, 22, 10, 0))
+    bill = writer.sales_invoice(billed, po, "ACC-SINV-2026-00001", datetime(2026, 3, 22, 11, 0))
+
+    assert po == "0226-00123"
+    assert po in note["Subject"] and "2 days late" in note.get_content() and "20.03.2026" in note.get_content()
+    assert po in bill["Subject"] and "7.000,50" in bill.get_content() and "19.04.2026" in bill.get_content()
+    assert note["To"] == bill["To"] == "purchasing@brenner-fluid-control.example"

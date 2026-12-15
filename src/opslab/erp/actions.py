@@ -403,6 +403,11 @@ class Books:
             sorted(lines),
         )
 
+    def finished_stock(self) -> dict[str, float]:
+        """Finished goods in the warehouse, by product."""
+        bins = self.erp.list("Bin", {"warehouse": FINISHED}, ("item_code", "actual_qty"))
+        return {b["item_code"]: round(b["actual_qty"], 6) for b in bins if b["item_code"] in self.products}
+
     def open_sales(self) -> list[tuple[str, str]]:
         """Sales orders still to leave, with the delivery date each carries."""
         rows = self.erp.list(

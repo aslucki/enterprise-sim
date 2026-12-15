@@ -42,7 +42,7 @@ class Systems:
     """The company's systems as the world meets them, read from somewhere that others can write to.
 
     Each reading is written down, and a replay gets back what was read the first time. `source` provides
-    `procurement()`, `letters(until)`, `order_book()` and `open_quantities(order)`.
+    `procurement()`, `letters(until)`, `order_book()`, `finished_stock()` and `open_quantities(order)`.
     """
 
     def __init__(self, source, path: Path | None, resume: bool = False, replaying: Callable[[], bool] = lambda: False):
@@ -81,6 +81,10 @@ class Systems:
     def sales(self, now: datetime) -> dict[str, str]:
         """The orders customers wait for, as the order book has them: the day each is to leave, by order."""
         return self._read(now, "sales", lambda: self.source.order_book())
+
+    def finished_stock(self, now: datetime) -> dict[str, float]:
+        """Finished goods by product, as the warehouse's stock records have them."""
+        return self._read(now, "finished", lambda: self.source.finished_stock())
 
     def open_quantities(self, now: datetime, order: str) -> dict[str, float]:
         """What an order still asks for, as the warehouse sees it when a truck arrives."""

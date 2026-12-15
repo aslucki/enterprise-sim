@@ -209,6 +209,7 @@ class World:
         self.freight_due = 0.0
         self.claims_due = 0.0
         self.sales_orders: list[SalesOrder] = []
+        self.short_picks: dict[str, date] = {}  # when an order's pick last found less than the records said
         self.waiting_enquiries: dict[str, dict] = {}  # asked for, not yet entered: case -> what was asked
         self.enquiry_sent: dict[str, datetime] = {}
         self.enquiry_chased: dict[str, date] = {}
@@ -1429,15 +1430,26 @@ class World:
             return policy.PRIORITY[self.customers[order.customer].segment], order.due, order.id
 
         book = self.order_book() if self.records else None
+        # What the warehouse believes is in stock, from its records; the goods themselves are `self.finished`.
+        believed = Counter(self.records.finished_stock(self.now)) if self.records else self.finished
         for order in sorted(self.open_orders(book), key=priority):
             # Orders from stock and B2B orders leave on the due date the order book gives, not before.
             leaves = date.fromisoformat(book[order.id]) if book else order.due
-            if leaves > self.now.date() or self.finished[order.product] < order.qty:
+            if leaves > self.now.date() or believed[order.product] < order.qty:
+                continue
+            if self.finished[order.product] < order.qty:
+                # The records promise what the shelves do not have: nothing leaves, and it is noticed once a day.
+                if self.short_picks.get(order.id) != self.now.date():
+                    self.short_picks[order.id] = self.now.date()
+                    self.emit("pick failed", order.id, "logistics", product=order.product, qty=order.qty,
+                              recorded=believed[order.product], found=self.finished[order.product])  # fmt: skip
                 continue
             # A short-handed warehouse does not get everything out in one go.
             if self.cover["logistics"] < 1 and self.chance["logistics"].random() > self.cover["logistics"]:
                 continue
             self.finished[order.product] -= order.qty
+            if self.records:
+                believed[order.product] -= order.qty
             taken = _take(self.finished_lots[order.product], order.qty)
             order.shipped = self.now
             late = max(0, (self.now.date() - order.due).days)

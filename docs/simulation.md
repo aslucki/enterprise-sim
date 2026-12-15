@@ -28,7 +28,7 @@ ERPNext records each event as it occurs, and the same events are written to a lo
 | Mondays | Cash forecast | Thirteen weeks ahead, from what is owed, on order and expected |
 | Month end | Close | Depreciation and overdraft interest are booked and the month is set beside the budget |
 | Mondays | Staffing | Who has left, who is off, and how much of each department's work the rest can do |
-| On the due date | Shipping and invoicing | An order leaves when its whole quantity is in stock |
+| On the due date | Shipping and invoicing | An order leaves when its whole quantity is in stock, as the warehouse's records show it; if the shelves hold less, the pick fails and nothing leaves |
 | By payment terms | Payments | In EUR, at the NBP rate of the day |
 | Month end | Payroll and overheads | Booked in PLN with employee and employer contributions and income tax |
 | 10th, 15th, 20th | Salaries and overheads, ZUS (social and health insurance), payroll income tax | EUR is changed into PLN to pay them |

@@ -60,6 +60,9 @@ class Booker:
         names = {sale["order"]: case for case, sale in self.sales.items()}
         return {names[name]: day for name, day in self.books.open_sales() if name in names}
 
+    def finished_stock(self) -> dict[str, float]:
+        return self.books.finished_stock()
+
     def open_quantities(self, case: str) -> dict[str, float]:
         name = self.purchases[case]["order"]
         state, lines = self.books.order_state(name)
@@ -142,6 +145,8 @@ class Booker:
             case "price agreed":
                 name = books.contract_price(data["customer"], data["product"], data["price"], at)
 
+            case "pick failed":
+                return []  # the warehouse finds the shelf short; nothing is booked
             case "sales order received" | "customer chased":
                 return [self.post.customer_wrote(data | {"reminder": event.activity == "customer chased"}, case, at)]
             case "order mail read":

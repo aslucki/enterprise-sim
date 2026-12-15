@@ -42,6 +42,7 @@ STAGES = {
     "production finished": "make",
     "nonconformity opened": "quality",
     "nonconformity closed": "quality",
+    "pick failed": "ship",
     "goods shipped": "ship",
     "sales invoice issued": "invoice",
     "customer paid": "payment",

@@ -23,6 +23,7 @@ class Hand:
         self.world = world
         self.mail: list[dict] = []  # to suppliers, not yet read
         self.cancelled: set[str] = set()
+        self.stock_error: dict[str, float] = {}  # what the records say beyond the goods, by product
 
     def procurement(self, now):
         return self.world.own_records()
@@ -30,6 +31,9 @@ class Hand:
     def letters(self, now):
         found, self.mail = self.mail, []
         return found
+
+    def finished_stock(self, now):
+        return {p: q + self.stock_error.get(p, 0) for p, q in self.world.finished.items()}
 
     def sales(self, now):
         return {o.id: o.due.isoformat() for o in self.world.sales_orders if o.entered and not o.shipped}
@@ -187,3 +191,28 @@ def test_a_replay_that_reads_at_another_time_is_refused(tmp_path, moment, replay
 def test_a_replay_with_a_reading_missing_is_refused(tmp_path):
     with pytest.raises(Diverged):
         Systems(Source(RECORDS), tmp_path / "none.jsonl", resume=True, replaying=lambda: True).procurement(NOW)
+
+
+def shipped_after_march(events):
+    return [e for e in events if e.activity == "goods shipped" and e.time >= datetime(2026, 3, 3)]
+
+
+def test_records_that_promise_goods_the_shelves_lack_make_a_pick_fail_and_nothing_leaves_short():
+    def overstate(hand: Hand):
+        hand.stock_error = {p: 10_000_000 for p in hand.world.products}
+
+    events = company(overstate)
+    failed = [e for e in events if e.activity == "pick failed"]
+
+    assert failed
+    # An order is only shipped from goods that are there, whatever the records say.
+    assert all(e.data["found"] < e.data["qty"] <= e.data["recorded"] for e in failed)
+    assert len(shipped_after_march(events)) <= len(shipped_after_march(company()))
+
+
+def test_goods_the_records_do_not_show_stay_in_the_warehouse():
+    def forget(hand: Hand):
+        hand.stock_error = {p: -10_000_000 for p in hand.world.products}
+
+    assert not shipped_after_march(company(forget))
+    assert shipped_after_march(company())

@@ -55,6 +55,11 @@ class Booker:
                 letters.append({"order": cases.get(name, name), "supplier": supplier, "state": state, "lines": lines})
         return letters
 
+    def order_book(self) -> dict[str, str]:
+        """The order book: for each open order, by the simulation's name for it, the day it is to leave."""
+        names = {sale["order"]: case for case, sale in self.sales.items()}
+        return {names[name]: day for name, day in self.books.open_sales() if name in names}
+
     def open_quantities(self, case: str) -> dict[str, float]:
         name = self.purchases[case]["order"]
         state, lines = self.books.order_state(name)
@@ -68,7 +73,7 @@ class Booker:
             return
         first, case = documents[0], event.case
         match event.activity:
-            case "supplier wrote":
+            case "supplier wrote" | "sales order received" | "customer chased":
                 self.messages[case, event.time] = first
             case "enquiry received":
                 self.enquiries[case] = {"opportunity": first}
@@ -76,7 +81,7 @@ class Booker:
                 self.enquiries[case]["quotation"] = first
             case "investment made":
                 self.investments[case] = first
-            case "sales order received":
+            case "sales order entered":
                 self.sales[case] = {"order": first, "product": event.data["product"]}
             case "sales invoice issued":
                 self.sales[case]["invoice"] = first
@@ -130,7 +135,12 @@ class Booker:
             case "price agreed":
                 name = books.contract_price(data["customer"], data["product"], data["price"], at)
 
-            case "sales order received":
+            case "sales order received" | "customer chased":
+                return [self.post.customer_wrote(data | {"reminder": event.activity == "customer chased"}, case, at)]
+            case "order mail read":
+                self.post.order_read(self.messages[case, data["written"]])
+                return []
+            case "sales order entered":
                 if "quotation" in data:
                     name = books.order_from_quotation(self.enquiries[data["quotation"]]["quotation"], at, data["due"])
                 else:

@@ -2,6 +2,7 @@
 customers:
   - id: C01
     name: Hayashi Motor Europe
+    email: purchasing@hayashi-motor-europe.example
     country: CZ
     segment: oem
     ordering: schedule
@@ -10,6 +11,7 @@ customers:
     demand: {HFA: 1_600_000, SAM: 500_000, TLA: 400_000}
   - id: C02
     name: Brenner Fluid Control
+    email: purchasing@brenner-fluid-control.example
     country: DE
     segment: b2b
     ordering: order
@@ -18,6 +20,7 @@ customers:
     demand: {SOL: 120_000}
   - id: C03
     name: Ostra Agri Machinery
+    email: purchasing@ostra-agri-machinery.example
     country: PL
     segment: b2b
     ordering: order
@@ -26,6 +29,7 @@ customers:
     demand: {SOL: 60_000, LAC: 8_000}
   - id: C04
     name: Nordheim Furniture Systems
+    email: purchasing@nordheim-furniture-systems.example
     country: SE
     segment: b2b
     ordering: order
@@ -34,6 +38,7 @@ customers:
     demand: {LAC: 26_000}
   - id: C05
     name: Calder Care Beds
+    email: purchasing@calder-care-beds.example
     country: NL
     segment: b2b
     ordering: order
@@ -42,6 +47,7 @@ customers:
     demand: {LAC: 14_000}
   - id: C06
     name: Vestra Appliances
+    email: purchasing@vestra-appliances.example
     country: PL
     segment: b2b
     ordering: order
@@ -50,6 +56,7 @@ customers:
     demand: {GMU: 134_000}
   - id: C07
     name: Automation Depot (distributor)
+    email: purchasing@automation-depot.example
     country: PL
     segment: own
     ordering: stock
@@ -58,6 +65,7 @@ customers:
     demand: {HD-LA: 22_000, HD-GM: 40_000}
   - id: C08
     name: Makers Supply (distributor)
+    email: purchasing@makers-supply.example
     country: DE
     segment: own
     ordering: stock
@@ -66,6 +74,7 @@ customers:
     demand: {HD-LA: 13_000, HD-GM: 24_000}
   - id: C09
     name: Herschel web shop
+    email: orders@herschel-web-shop.example
     country: PL
     segment: own
     ordering: stock

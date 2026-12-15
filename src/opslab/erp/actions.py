@@ -403,6 +403,19 @@ class Books:
             sorted(lines),
         )
 
+    def open_sales(self) -> list[tuple[str, str]]:
+        """Sales orders still to leave, with the delivery date each carries."""
+        rows = self.erp.list(
+            "Sales Order",
+            {
+                "docstatus": 1,
+                "status": ["not in", ["Closed", "Cancelled", "On Hold", "Completed"]],
+                "per_delivered": ["<", 100],
+            },
+            ("name", "delivery_date"),
+        )
+        return sorted((r["name"], r["delivery_date"]) for r in rows)
+
     def order_pdf(self, name: str) -> bytes:
         """The order as ERPNext prints it."""
         return self.erp.pdf("Purchase Order", name)

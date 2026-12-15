@@ -594,3 +594,262 @@ S10:  # Warta Elektronik
         Good day,
         invoice and delivery note for {order} are attached.
         Warta Elektronik
+
+# Customers, to sales. Placeholders: {po} the customer's own order number, {product}, {qty}, {date} the day the goods
+# are wanted, {lines} the order as a list. Reminders ask after an order nobody has answered. Same conventions as above.
+C01:  # Hayashi Motor Europe, the OEM: schedule releases
+  contact: Tomas Havel
+  dates: iso
+  numbers: space
+  layout: dense
+  order:
+    - subject: "Delivery schedule release {po}"
+      body: |
+        Dear supplier,
+        Please find the delivery schedule release {po}. The delivery date in the attachment is binding.
+        Required on our line: {date}
+        Material: {product}, quantity {qty}
+        Hayashi Motor Europe | Logistics Planning | T. Havel
+    - subject: "JIT call-off {po}"
+      body: |
+        Supplier,
+        Call-off {po} attached: {product}, {qty} pcs, wanted at the gate on {date}.
+        Late delivery is subject to the penalties of the supply agreement.
+        T. Havel
+  reminder:
+    - subject: "Missing confirmation of release {po}"
+      body: |
+        Dear supplier,
+        We have not received your confirmation for release {po} ({product}, {qty} pcs, {date}). Confirm today, please.
+        T. Havel
+    - subject: "URGENT {po}"
+      body: |
+        We do not see {po} in your confirmations. The date {date} stays as released.
+        Hayashi Motor Europe | Logistics Planning
+C02:  # Brenner Fluid Control
+  contact: Katja Brenner
+  dates: dotted
+  numbers: de
+  layout: reference
+  order:
+    - subject: "Our order {po}"
+      body: |
+        Good day,
+        please find our order {po} attached ({product}, {qty} pieces), delivery date {date}.
+        Kindly confirm receipt.
+        Yours sincerely,
+        Katja Brenner, Purchasing, Brenner Fluid Control
+    - subject: "Order {po}"
+      body: |
+        Hello,
+        our order {po} is attached. Delivery wanted {date}.
+        Please confirm.
+        K. Brenner
+  reminder:
+    - subject: "Order {po} - confirmation missing"
+      body: |
+        Good day,
+        we still have no order confirmation for {po}. Delivery date {date}.
+        Please confirm briefly.
+        K. Brenner
+    - subject: "Re: Order {po}"
+      body: |
+        Hello,
+        no answer yet to our order {po}, wanted {date}. Is it in your system?
+        K. Brenner
+C03:  # Ostra Agri Machinery
+  contact: Jan Kowal
+  dates: long
+  numbers: space
+  layout: letterhead
+  order:
+    - subject: "Order {po}"
+      body: |
+        Hello,
+        Order {po} attached: {lines}
+        We need it by {date}. Please reply when it is entered.
+        Jan Kowal, Ostra Agri Machinery
+    - subject: "{po}"
+      body: |
+        Good morning,
+        please accept our order {po}, {product}, {qty} pcs, delivery {date}.
+        Best regards
+        Jan Kowal
+  reminder:
+    - subject: "Re: {po}"
+      body: |
+        Hello, did you get our order {po}? Delivery should be {date}, we have no reply.
+        Jan
+    - subject: "Order {po} - status?"
+      body: |
+        Hello,
+        can you confirm order {po} ({product}, {qty} pcs, {date})? The season is close.
+        Jan Kowal
+C04:  # Nordheim Furniture Systems
+  contact: Elin Berg
+  dates: week
+  numbers: en
+  layout: classic
+  order:
+    - subject: "Purchase order {po}"
+      body: |
+        Hi,
+        New purchase order {po}, see the attachment.
+        {lines}
+        Delivery: {date}.
+        Regards,
+        Elin Berg, Purchasing, Nordheim Furniture Systems
+    - subject: "PO {po} for {product}"
+      body: |
+        Hi,
+        Please deliver {qty} pcs of {product} on {date} (PO {po}, attached).
+        Elin
+  reminder:
+    - subject: "PO {po} - confirmation"
+      body: |
+        Hi,
+        We have not had an order confirmation for PO {po}, delivery {date}. Can you check?
+        Elin
+    - subject: "Reminder: purchase order {po}"
+      body: |
+        Hi,
+        Please confirm PO {po} ({product}, {qty} pcs) for {date}.
+        Regards, Elin Berg
+C05:  # Calder Care Beds
+  contact: Sanne de Vries
+  dates: long
+  numbers: de
+  layout: classic
+  order:
+    - subject: "Order {po} Calder Care Beds"
+      body: |
+        Dear colleagues,
+        Our order {po} is attached for delivery on {date}:
+        {lines}
+        Kind regards,
+        Sanne de Vries, Purchasing, Calder Care Beds
+    - subject: "New order {po}"
+      body: |
+        Dear sir or madam,
+        We would like to order {qty} pieces of {product}, delivery {date}. Order number {po}.
+        Sanne de Vries
+  reminder:
+    - subject: "Order {po}: no confirmation"
+      body: |
+        Dear colleagues,
+        we did not receive a confirmation of order {po}. Delivery date {date}. Please confirm by return.
+        Sanne de Vries
+    - subject: "Order {po}"
+      body: |
+        Dear sir or madam,
+        a reminder about our order {po} ({product}, {qty}, {date}). We are waiting for your answer.
+        S. de Vries
+C06:  # Vestra Appliances
+  contact: Marek Vesely
+  dates: dotted
+  numbers: space
+  layout: reference
+  order:
+    - subject: "Order {po} from Vestra"
+      body: |
+        Hello,
+        order {po} in the attachment. {product}, {qty} pcs, delivery on {date}.
+        Thank you,
+        Marek Vesely, Vestra Appliances
+    - subject: "Order {po}"
+      body: |
+        Hello,
+        please see order {po}:
+        {lines}
+        Needed {date}.
+        M. Vesely
+  reminder:
+    - subject: "Re: Order {po} from Vestra"
+      body: |
+        Hello, I did not see your confirmation of order {po} for {date}. Please send it.
+        Marek
+    - subject: "Order {po}?"
+      body: |
+        Hello,
+        is order {po} ({product}, {qty} pcs) confirmed for {date}? Production is waiting.
+        M. Vesely
+C07:  # Automation Depot, distributor
+  contact: Chris Lowe
+  dates: us
+  numbers: en
+  layout: letterhead
+  order:
+    - subject: "PO {po}"
+      body: |
+        Hi team,
+        Sending PO {po}: {qty} x {product}. Ship by {date}.
+        Thanks,
+        Chris Lowe, Buying, Automation Depot
+    - subject: "Stock order {po}"
+      body: |
+        Hi,
+        Please see the attached stock order {po}.
+        {lines}
+        Needed in our warehouse {date}.
+        Chris
+  reminder:
+    - subject: "Re: PO {po}"
+      body: |
+        Hi, still no acknowledgement for PO {po} (due {date}). Can you confirm?
+        Chris
+    - subject: "PO {po} - status"
+      body: |
+        Hi team,
+        Checking on PO {po}, {qty} x {product}, due {date}. Please confirm it is in.
+        Chris Lowe
+C08:  # Makers Supply, distributor
+  contact: Dana Pierce
+  dates: short
+  numbers: en
+  layout: classic
+  order:
+    - subject: "New PO {po}"
+      body: |
+        Hello,
+        PO {po} attached.
+        {lines}
+        Need by {date}.
+        Dana Pierce, Makers Supply
+    - subject: "Reorder {po}"
+      body: |
+        Hello,
+        We are reordering {product}: {qty} pcs, PO {po}, for {date}.
+        Dana
+  reminder:
+    - subject: "PO {po} acknowledgement"
+      body: |
+        Hello, please acknowledge PO {po}, due {date}. We have not heard back.
+        Dana
+    - subject: "Re: New PO {po}"
+      body: |
+        Hello,
+        PO {po} ({product}, {qty} pcs) is not acknowledged. Is it on your side?
+        Dana Pierce
+C09:  # Herschel web shop: automatic notices
+  contact: Web shop
+  dates: iso
+  numbers: en
+  layout: dense
+  order:
+    - subject: "[Web shop] Replenishment order {po}"
+      body: |
+        This is an automatic message from the Herschel web shop.
+        Replenishment order {po}: {product}, {qty} pcs, wanted at the shop warehouse on {date}.
+        Do not reply to this address.
+    - subject: "[Web shop] Stock request {po}"
+      body: |
+        Automatic stock request {po}.
+        {lines}
+        Wanted: {date}.
+  reminder:
+    - subject: "[Web shop] Request {po} not confirmed"
+      body: |
+        Automatic reminder: request {po} ({product}, {qty} pcs, {date}) has not been confirmed.
+    - subject: "[Web shop] Reminder {po}"
+      body: |
+        Request {po} is still open and unconfirmed. Wanted: {date}.

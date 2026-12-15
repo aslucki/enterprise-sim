@@ -1,0 +1,50 @@
+from datetime import date, datetime
+
+from opslab.mail import Correspondence
+from opslab.profile import load
+from opslab.sim.scenario import load_scenario
+from opslab.sim.world import World
+
+
+def run(**policy):
+    events = []
+    chosen = load_scenario("baseline")
+    chosen = chosen.model_copy(update={"policy": chosen.policy.model_copy(update=policy)})
+    world = World(load(), 1, events.append, chosen)
+    world.run(date(2026, 3, 31))
+    return world, events
+
+
+def test_an_order_nobody_enters_is_asked_about_by_the_customer_and_then_entered():
+    _, events = run(order_overlooked=1.0, order_late=0.0, order_chase_days=2)
+    chased = {e.case for e in events if e.activity == "customer chased"}
+    entered = {e.case for e in events if e.activity == "sales order entered"}
+
+    assert chased and entered <= chased
+
+
+def test_an_order_is_unknown_to_the_company_until_it_is_entered():
+    _, events = run(order_late=1.0, order_late_days=(2, 2), order_overlooked=0.0)
+    sent = {e.case: e.time for e in events if e.activity == "sales order received"}
+    entered = {e.case: e.time for e in events if e.activity == "sales order entered"}
+    shipped = {e.case: e.time for e in events if e.activity == "goods shipped"}
+
+    assert entered
+    assert all((entered[c].date() - sent[c].date()).days >= 2 for c in entered)
+    assert all(shipped[c] > entered[c] for c in shipped)
+
+
+def test_customers_write_in_their_own_words_and_attach_the_order():
+    writer = Correspondence(load())
+    due = date(2026, 3, 20)
+    data = {"customer": "C01", "product": "SAM", "qty": 700, "due": due, "price": 9.5}
+    at = datetime(2026, 3, 9, 7, 30)
+
+    order = writer.customer(data, "SO-00123", at)
+    chaser = writer.customer(data | {"reminder": True}, "SO-00123", at)
+
+    assert order["To"] == load().company.sales_email and "Hayashi" in order["From"]
+    assert "00123" in order["Subject"] or "00123" in order.get_body().get_content()
+    assert [part.get_content_type() for part in order.iter_attachments()] == ["application/pdf"]
+    assert not list(chaser.iter_attachments())
+    assert writer.customer(data, "SO-00123", at)["Message-ID"] == order["Message-ID"]

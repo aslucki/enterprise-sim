@@ -39,11 +39,19 @@ def test_events_are_in_time_order_and_each_case_follows_its_process(run):
     steps: dict[str, list[str]] = {}
     for event in events:
         # News about a delivery on its way can come at any point before it arrives, or not at all.
-        news = ("delivery expedited", "supplier wrote", "mail read", "delivery date entered", "order chased")
+        news = (
+            "delivery expedited",
+            "supplier wrote",
+            "mail read",
+            "delivery date entered",
+            "order chased",
+            "customer chased",
+            "order mail read",
+        )
         if event.activity not in news:
             steps.setdefault(event.case, []).append(event.activity)
     processes = {
-        "SO": ["sales order received", "goods shipped", "sales invoice issued", "customer paid"],
+        "SO": ["sales order received", "sales order entered", "goods shipped", "sales invoice issued", "customer paid"],
         "PO": ["purchase order sent", "goods received", "supplier invoice booked", "supplier paid"],
         "WO": ["work order released", "production started", "production finished"],
     }
@@ -88,7 +96,8 @@ def test_stock_never_goes_negative_and_orders_are_on_time(run):
     world, _ = run
     assert min(world.part_stock.values()) >= -1e-6
     assert min(world.finished.values()) >= 0
-    due = [o for o in world.sales_orders if o.due <= UNTIL]
+    # An order left in the clerk's mailbox for days starts late and may ship late; the others are on time.
+    due = [o for o in world.sales_orders if o.due <= UNTIL and o.entered and (o.entered - o.sent).days < 1]
     assert due and all(o.shipped and o.shipped.date() <= o.due for o in due)
 
 

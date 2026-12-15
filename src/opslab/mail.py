@@ -44,6 +44,8 @@ class Correspondence:
     def __init__(self, enterprise: Enterprise):
         self.firm = enterprise.company
         self.suppliers = {s.id: s for s in enterprise.suppliers}
+        self.customers = {c.id: c for c in enterprise.customers}
+        self.products = {p.id: p for p in enterprise.products}
         self.parts = {p.id: p for p in enterprise.parts}
         self.voices = yaml.safe_load(TEXTS.read_text())
 
@@ -113,6 +115,36 @@ class Correspondence:
                                       facts=[("Delivery date", facts["date"])],
                                       totals=[("Total net EUR", total)])  # fmt: skip
             self._attach(message, supplier, document)
+        return message
+
+    def customer(self, data: dict, case: str, at: datetime) -> EmailMessage:
+        """An order, or a reminder about one, in the customer's words. `case` is our number for the sales order, which
+        the customer does not know: it quotes its own."""
+        customer, kind = self.customers[data["customer"]], "reminder" if data.get("reminder") else "order"
+        voice = self.voices[customer.id]
+        product = self.products[data["product"]]
+        po = f"{customer.id[1:]}{at:%y}-{case[-5:]}"
+        facts = {
+            "po": po,
+            "product": product.name,
+            "qty": format_number(data["qty"], voice["numbers"]),
+            "date": format_date(_as_date(data["due"]), voice["dates"]),
+        }
+        facts["lines"] = f"  {product.name}: {facts['qty']} pcs"
+        identity = f"<{po}.{kind}.{at:%Y%m%d%H%M%S}@{customer.email.split('@')[1]}>"
+        subject, body = random.Random(identity).choice(
+            [(v["subject"].format(**facts), v["body"].format(**facts)) for v in voice[kind]]
+        )
+        message = self._message((customer.name, customer.email), self.firm.sales_email, subject, body, at)
+        message["Message-ID"] = identity
+        if kind == "order":
+            line = Line(
+                product.id, product.name, data["qty"], "pcs", data["price"], round(data["qty"] * data["price"], 2)
+            )
+            document = Document("Purchase order", po, at.date(), customer.name, customer.country, self.firm.name, po,
+                                [line], facts=[("Delivery date", facts["date"])], department="Sales")  # fmt: skip
+            content = render(document, voice["layout"], voice["numbers"], voice["dates"])
+            message.add_attachment(content, maintype="application", subtype="pdf", filename=f"PO_{po}.pdf")
         return message
 
     def invoice(self, supplier: str, order: str, at: datetime, data: dict) -> EmailMessage:
@@ -222,11 +254,17 @@ class Post:
         self.writer = Correspondence(enterprise)
         self.purchasing = Mailbox(enterprise.company.purchasing_email)
         self.accounts = Mailbox(enterprise.company.accounts_email)
+        self.sales = Mailbox(enterprise.company.sales_email)
         self.suppliers = {s.id: Mailbox(s.email) for s in enterprise.suppliers}
 
     def supplier_wrote(self, data: dict, order: str, at: datetime) -> str:
         message = self.writer.supplier(data, order, at)
         self.purchasing.deliver(message, at)
+        return message["Message-ID"]
+
+    def customer_wrote(self, data: dict, case: str, at: datetime) -> str:
+        message = self.writer.customer(data, case, at)
+        self.sales.deliver(message, at)
         return message["Message-ID"]
 
     def company_wrote(self, supplier: str, order: str, kind: str, at: datetime, pdf: bytes | None = None) -> None:
@@ -252,6 +290,9 @@ class Post:
     def read(self, message_id: str) -> None:
         self.purchasing.mark_read(message_id)
 
+    def order_read(self, message_id: str) -> None:
+        self.sales.mark_read(message_id)
+
     def empty(self) -> None:
-        for mailbox in [self.purchasing, self.accounts, *self.suppliers.values()]:
+        for mailbox in [self.purchasing, self.sales, self.accounts, *self.suppliers.values()]:
             mailbox.empty()

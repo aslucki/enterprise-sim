@@ -105,6 +105,10 @@ class Policy(Record):
     mail_late: float = 0.1  # share of messages left for some days
     mail_late_days: tuple[int, int] = (1, 4)  # working days
     mail_overlooked: float = 0.03  # share read and then forgotten: the order is never updated
+    order_late: float = 0.1  # share of customer orders left in the mailbox for some days before they are entered
+    order_late_days: tuple[int, int] = (1, 3)  # working days
+    order_overlooked: float = 0.03  # share never entered until the customer asks
+    order_chase_days: int = 3  # days a customer waits for its order to show before it writes again
     chase_after_days: int = 3  # working days past the date on the order before asking the supplier; 0 for never
     expedite: bool = False  # pay for faster transport when a part is about to run out
     second_source: bool = True  # buy from the dearer second supplier when the first would be too late

@@ -64,6 +64,7 @@ class Company(Record):
     country: str
     currency: str
     purchasing_email: str
+    sales_email: str
     accounts_email: str
     working_days_per_year: int
     hours_per_shift: float
@@ -147,6 +148,7 @@ class Customer(Record):
     id: str
     name: str
     country: str
+    email: str
     segment: Segment
     ordering: Literal["schedule", "order", "stock"]
     lead_time_days: int

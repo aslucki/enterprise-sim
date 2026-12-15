@@ -31,6 +31,9 @@ class Hand:
         found, self.mail = self.mail, []
         return found
 
+    def sales(self, now):
+        return {o.id: o.due.isoformat() for o in self.world.sales_orders if o.entered and not o.shipped}
+
     def open_quantities(self, now, order):
         if order in self.cancelled:
             return {}

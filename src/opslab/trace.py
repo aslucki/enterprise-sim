@@ -29,6 +29,9 @@ DOCTYPES = {
 STAGES = {
     "quotation sent": "quote",
     "sales order received": "order",
+    "customer chased": "order",
+    "order mail read": "order",
+    "sales order entered": "order",
     "work order released": "plan",
     "purchase order sent": "buy",
     "goods received": "parts",

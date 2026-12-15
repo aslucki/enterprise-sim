@@ -13,6 +13,7 @@ from opslab.profile import Enterprise, Line, Station
 from opslab.sim import policy, problems, sales
 from opslab.sim.buyer import Message
 from opslab.sim.calendar import is_working_day, months, schedule, working_day_from
+from opslab.sim.clerk import OrderMail
 from opslab.sim.finance import Finance
 from opslab.sim.handover import Handover
 from opslab.sim.records import OrderLine, Procurement
@@ -50,6 +51,10 @@ class SalesOrder:
     price: float
     shipped: datetime | None = None
     penalised: bool = False
+    quotation: str = ""
+    sent: datetime | None = None
+    entered: datetime | None = None  # when the company wrote it down; until then it only exists for the customer
+    chased: date | None = None
 
 
 @dataclass
@@ -113,6 +118,7 @@ class World:
                 "logistics",
                 "mail",
                 "buyer",
+                "clerk",
                 "post",
             ]
         } | {line.id: random.Random(f"{seed}-{line.id}") for line in enterprise.lines}
@@ -203,6 +209,7 @@ class World:
         self.freight_due = 0.0
         self.claims_due = 0.0
         self.sales_orders: list[SalesOrder] = []
+        self.orders_inbox: list[OrderMail] = []  # what customers sent and the clerk has not read yet
         self.queue: list[WorkOrder] = []
         self.in_production: dict[str, int] = Counter()
         self.busy_minutes = Counter()
@@ -259,6 +266,9 @@ class World:
         for hour in (10, 15):
             self.env.process(self.daily(hour, self.read_mail))
         self.env.process(self.daily(11, self.chase))
+        for hour in (9, 14):
+            self.env.process(self.daily(hour, self.read_orders))
+        self.env.process(self.daily(12, self.customers_chase))
         if self.records:
             # Suppliers read what the company sent them. Without other writers there is nothing they do not know.
             for hour in (12, 16):
@@ -466,14 +476,63 @@ class World:
     ) -> None:
         due = working_day_from(self.now.date() + timedelta(days=lead_days))
         price = price or self.prices[customer, product]
-        order = SalesOrder(self.next_id("SO"), customer, product, qty, due, price)
+        order = SalesOrder(self.next_id("SO"), customer, product, qty, due, price, quotation=quotation, sent=self.now)
         self.sales_orders.append(order)
         if self.customers[customer].segment != "oem":
             self.recent[product] += qty
         data = {"customer": customer, "product": product, "qty": qty, "due": due, "price": price}
         if quotation:
             data["quotation"] = quotation
-        self.emit("sales order received", order.id, "sales", **data)
+        self.emit("sales order received", order.id, "customer", **data)
+        self._mail_to_sales(order.id)
+
+    def _mail_to_sales(self, case: str) -> None:
+        rules, chance = self.scenario.policy, self.chance["clerk"]
+        # Both are drawn for every message, so that a more careful clerk meets the same ones.
+        late, overlooked = chance.random(), chance.random()
+        days = chance.randint(*rules.order_late_days)
+        due = self.now.date()
+        for _ in range(days if late < rules.order_late else 0):
+            due = working_day_from(due + timedelta(days=1))
+        self.orders_inbox.append(OrderMail(case, self.now, due, overlooked < rules.order_overlooked))
+
+    def read_orders(self) -> None:
+        today = self.now.date()
+        waiting = [m for m in self.orders_inbox if m.due <= today]
+        for mail in waiting:
+            self.orders_inbox.remove(mail)
+        if waiting:
+            self.env.process(self.handle_orders(waiting))
+
+    def handle_orders(self, messages: list[OrderMail]):
+        chance = self.chance["clerk"]
+        for message in messages:
+            yield self.env.timeout(chance.randrange(3, 12))
+            order = next(o for o in self.sales_orders if o.id == message.case)
+            self.emit("order mail read", order.id, "sales", written=message.written, overlooked=message.overlooked)
+            if message.overlooked or order.entered:
+                continue
+            yield self.env.timeout(chance.randrange(2, 6))
+            order.entered = self.now
+            data = {"customer": order.customer, "product": order.product, "qty": order.qty, "due": order.due,
+                    "price": order.price, "written": message.written}  # fmt: skip
+            if order.quotation:
+                data["quotation"] = order.quotation
+            self.emit("sales order entered", order.id, "sales", **data)
+
+    def customers_chase(self) -> None:
+        """A customer whose order has not shown in the company's books asks about it, then again a week later."""
+        wait = timedelta(days=self.scenario.policy.order_chase_days)
+        today = self.now.date()
+        for order in self.sales_orders:
+            if order.entered or order.shipped or self.now - order.sent < wait:
+                continue
+            if order.chased and (today - order.chased).days < 7:
+                continue
+            order.chased = today
+            self.emit("customer chased", order.id, "customer", customer=order.customer, product=order.product,
+                      qty=order.qty, due=order.due)  # fmt: skip
+            self.orders_inbox.append(OrderMail(order.id, self.now, working_day_from(today + timedelta(days=1)), False))
 
     def enquiries(self):
         """B2B customers ask for quotations for the part of their needs they have not contracted."""
@@ -575,8 +634,17 @@ class World:
         answer = working_day_from(self.now.date() + timedelta(days=talks))
         self.later(self.moment(answer, 15, stream="reviews"), agree)
 
-    def open_orders(self) -> list[SalesOrder]:
-        return [o for o in self.sales_orders if not o.shipped]
+    def open_orders(self, book: dict[str, str] | None = None) -> list[SalesOrder]:
+        """What the company believes customers wait for: the orders in its order book, not those still in the mail."""
+        entered = [o for o in self.sales_orders if o.entered and not o.shipped]
+        if self.records:
+            book = book if book is not None else self.order_book()
+            return [o for o in entered if o.id in book]
+        return entered
+
+    def order_book(self) -> dict[str, str]:
+        """The day each open order is to leave, as the order book says."""
+        return self.records.sales(self.now)
 
     # Production
 
@@ -1329,9 +1397,11 @@ class World:
         def priority(order: SalesOrder):
             return policy.PRIORITY[self.customers[order.customer].segment], order.due, order.id
 
-        for order in sorted(self.open_orders(), key=priority):
-            # Orders from stock and B2B orders leave on the due date, not before.
-            if order.due > self.now.date() or self.finished[order.product] < order.qty:
+        book = self.order_book() if self.records else None
+        for order in sorted(self.open_orders(book), key=priority):
+            # Orders from stock and B2B orders leave on the due date the order book gives, not before.
+            leaves = date.fromisoformat(book[order.id]) if book else order.due
+            if leaves > self.now.date() or self.finished[order.product] < order.qty:
                 continue
             # A short-handed warehouse does not get everything out in one go.
             if self.cover["logistics"] < 1 and self.chance["logistics"].random() > self.cover["logistics"]:

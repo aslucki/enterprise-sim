@@ -61,6 +61,15 @@ entered on the order in ERPNext, unless the buyer forgets (see the buyer's figur
 The buyer does not parse the text: they act on the facts the message was written from. A person or program taking over
 the mailbox has only the text.
 
+## Sales' mail
+
+Customers write to `sales_email`, each in its own words and with a PDF purchase order, and a customer whose order is
+not in the books after three days writes again. A simulated clerk reads the mailbox morning and afternoon, marks the
+mail read and enters the order in ERPNext, unless it is left for a few days (a tenth of the orders) or forgotten (3%).
+Until it is entered the company knows nothing of the order: planning and shipping read the open orders and the day each
+is to leave from ERPNext. A date changed by hand there changes when the goods leave; quantity changes and cancellations
+are not read yet. The company does not confirm orders to customers yet.
+
 ## Limits
 
 Suppliers do not understand what a message says beyond the order number: no questions, negotiation or requested dates.

@@ -1,0 +1,16 @@
+# On top of compose.yaml while the company is at a simulated moment. Every container running OpenMES's PHP needs the
+# clock; the database keeps the real time.
+x-clock: &clock
+  image: opslab-openmes-clock
+  build: clock
+  environment:
+    LD_PRELOAD: /usr/lib/faketime/libfaketimeMT.so.1
+    FAKETIME_TIMESTAMP_FILE: /clock/faketime
+    FAKETIME_NO_CACHE: "1"
+    FAKETIME_DONT_FAKE_MONOTONIC: "1"
+  volumes:
+    - ./clock/now:/clock:ro
+
+services:
+  backend: *clock
+  reverb: *clock

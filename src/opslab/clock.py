@@ -15,6 +15,8 @@ from opslab.erp.client import Client, ErpError
 
 FOLDER = Path(__file__).resolve().parents[2] / "infra" / "erpnext"
 FILE = FOLDER / "clock" / "now" / "faketime"  # seconds from the real time, as libfaketime reads it
+MES = FOLDER.parent / "openmes"
+MES_FILE = MES / "clock" / "now" / "faketime"
 
 
 def current() -> datetime | None:
@@ -40,11 +42,48 @@ def _wait() -> None:
             time.sleep(2)
 
 
+def mes_running() -> bool:
+    """OpenMES is optional: it follows the clock only while its stack is up."""
+    if not (MES / ".env").exists():
+        return False
+    result = subprocess.run(["docker", "compose", "ps", "--status", "running", "-q", "backend"], cwd=MES,
+                            capture_output=True, text=True)  # fmt: skip
+    return bool(result.stdout.strip())
+
+
+def _mes_wait() -> None:
+    from opslab.mes.client import Mes, MesError  # imported late: it reads the .env files
+
+    deadline = time.monotonic() + 180
+    while True:
+        try:
+            Mes()
+            return
+        except (MesError, OSError, KeyError, ValueError, httpx.HTTPError) as error:
+            if time.monotonic() > deadline:
+                raise RuntimeError(f"OpenMES did not answer after the clock changed: {error}") from error
+            time.sleep(2)
+
+
+def _mes_set(offset: str) -> None:
+    already = MES_FILE.exists()
+    MES_FILE.parent.mkdir(parents=True, exist_ok=True)
+    MES_FILE.write_text(offset)
+    if not already:
+        subprocess.run(["docker", "compose", "-f", "compose.yaml", "-f", "clock.yaml", "up", "--detach", "--build",
+                        "backend", "reverb"], cwd=MES, check=True, capture_output=True)  # fmt: skip
+        subprocess.run(["docker", "compose", "restart", "proxy"], cwd=MES, check=True, capture_output=True)
+    _mes_wait()
+
+
 def set_to(moment: datetime) -> None:
-    """Make ERPNext believe it is `moment` now. Sessions opened before are not to be used afterwards."""
+    """Make ERPNext, and OpenMES when it runs, believe it is `moment` now. Earlier sessions are not to be used."""
+    offset = f"{int(moment.timestamp() - time.time()):+d}"
+    if mes_running():
+        _mes_set(offset)
     already = FILE.exists()
     FILE.parent.mkdir(parents=True, exist_ok=True)
-    FILE.write_text(f"{int(moment.timestamp() - time.time()):+d}")
+    FILE.write_text(offset)
     if not already:
         files = ("-f", "compose.yaml", "-f", "clock.yaml")
         _compose(*files, "up", "--detach", "--build", "backend")
@@ -53,8 +92,20 @@ def set_to(moment: datetime) -> None:
     _wait()
 
 
+def _mes_real() -> None:
+    if not MES_FILE.exists():
+        return
+    MES_FILE.unlink()
+    if mes_running():
+        subprocess.run(["docker", "compose", "up", "--detach", "backend", "reverb"], cwd=MES, check=True,
+                       capture_output=True)  # fmt: skip
+        subprocess.run(["docker", "compose", "restart", "proxy"], cwd=MES, check=True, capture_output=True)
+        _mes_wait()
+
+
 def real() -> None:
     """Back to the real time."""
+    _mes_real()
     if not FILE.exists():
         return
     FILE.unlink()

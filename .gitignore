@@ -12,3 +12,4 @@ __pycache__/
 data/
 runs/
 infra/erpnext/clock/now/
+infra/openmes/clock/now/

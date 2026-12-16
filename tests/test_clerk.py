@@ -98,3 +98,35 @@ def test_dispatch_advice_and_invoice_quote_the_customers_order_number_and_the_fi
     assert po in note["Subject"] and "2 days late" in note.get_content() and "20.03.2026" in note.get_content()
     assert po in bill["Subject"] and "7.000,50" in bill.get_content() and "19.04.2026" in bill.get_content()
     assert note["To"] == bill["To"] == "purchasing@brenner-fluid-control.example"
+
+
+def test_a_complaint_is_unknown_to_quality_until_it_is_opened_and_only_then_investigated():
+    _, events = run(order_late=1.0, order_late_days=(2, 2), order_overlooked=0.0)
+    received = {e.case: e.time for e in events if e.activity == "complaint received"}
+    opened = {e.case: e.time for e in events if e.activity == "complaint entered"}
+    closed = {e.case: e.time for e in events if e.activity == "complaint closed"}
+
+    assert received and opened
+    assert all(opened[c] > received[c] for c in opened)
+    assert all(c in opened and closed[c] > opened[c] for c in closed)
+
+
+def test_a_complaint_nobody_opens_is_chased_by_the_customer():
+    _, events = run(order_overlooked=1.0, order_late=0.0, order_chase_days=2)
+
+    assert any(e.activity == "customer chased" and "defective" in e.data for e in events)
+
+
+def test_a_complaint_mail_goes_to_quality_with_the_customers_order_number_and_a_closure_answers_it():
+    writer = Correspondence(load())
+    at = datetime(2026, 3, 9, 7, 30)
+    data = {"customer": "C01", "sales_order": "SO-00123", "product": "SAM", "defective": 12, "po": "010326-00123"}
+
+    mail = writer.customer(data, "CC-00004", at)
+    chaser = writer.customer(data | {"reminder": True}, "CC-00004", at)
+    opened = writer.complaint_opened(data, "ISS-2026-00004", at)
+    closed = writer.complaint_closed(data, "ISS-2026-00004", "line process", at)
+
+    assert mail["To"] == load().company.quality_email and "010326-00123" in mail.get_content()
+    assert chaser["Subject"] != mail["Subject"] and not list(mail.iter_attachments())
+    assert "ISS-2026-00004" in opened["Subject"] and "line process" in closed.get_content()

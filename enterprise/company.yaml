@@ -7,6 +7,8 @@ currency: EUR
 purchasing_email: purchasing@herschel-drive.example
 # Where customers send their orders.
 sales_email: sales@herschel-drive.example
+# Where customers send complaints.
+quality_email: quality@herschel-drive.example
 # Where suppliers send invoices and delivery notes.
 accounts_email: accounts@herschel-drive.example
 working_days_per_year: 250

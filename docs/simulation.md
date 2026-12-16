@@ -19,6 +19,7 @@ ERPNext records each event as it occurs, and the same events are written to a lo
 | Days after a shipment | Customer complaint | If a bad unit slipped through; contained, traced and closed within weeks, at a cost |
 | After a report or a car maker's complaint | Corrective action | A quality engineer looks for the cause on the line or at the supplier |
 | Morning and afternoon | The sales clerk reads customer mail | Orders are entered in ERPNext; some wait a few days, a few are forgotten until the customer writes again |
+| Morning and afternoon | The quality desk reads customer complaints | A complaint is opened in ERPNext and only then looked into; some wait, a few are forgotten until the customer writes again |
 | Morning and afternoon | The buyer reads supplier mail | New dates are entered on the orders; a few are left or forgotten |
 | Every working day | Reminders | An order three working days past its date is asked about |
 | Mondays | Purchasing | Order up to what the forecast needs for the supplier's lead time, one week and 10 safety days, in lots of 500 |

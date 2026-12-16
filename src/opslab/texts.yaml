@@ -626,6 +626,24 @@ C01:  # Hayashi Motor Europe, the OEM: schedule releases
       body: |
         We do not see {po} in your confirmations. The date {date} stays as released.
         Hayashi Motor Europe | Logistics Planning
+  complaint:
+    - subject: "Quality notification {po}: nonconforming parts"
+      body: |
+        Dear supplier,
+        On our line we found {defective} nonconforming pieces of {product} from delivery {po}. They have been blocked.
+        Please acknowledge within 24 hours and send an 8D report.
+        T. Havel, Supplier Quality, Hayashi Motor Europe
+    - subject: "Claim {po}"
+      body: |
+        Supplier,
+        {defective} x {product} from {po} failed our incoming test. Containment and 8D report are required.
+        T. Havel
+  complaint reminder:
+    - subject: "8D report missing for {po}"
+      body: |
+        Dear supplier,
+        We have no acknowledgement of our quality notification for {po} ({defective} x {product}). The 8D clock is running.
+        T. Havel
 C02:  # Brenner Fluid Control
   contact: Katja Brenner
   dates: dotted
@@ -679,6 +697,16 @@ C02:  # Brenner Fluid Control
       body: |
         Good day, we are waiting for your offer for {qty} pieces of {product} ({po}).
         K. Brenner
+  complaint:
+    - subject: "Complaint, order {po}"
+      body: |
+        Good day,
+        {defective} of the {product} delivered under order {po} are defective. Please tell us how you will deal with it.
+        Katja Brenner, Purchasing, Brenner Fluid Control
+  complaint reminder:
+    - subject: "Complaint {po}: no answer"
+      body: |
+        Good day, we have had no reply to our complaint about {defective} defective {product} (order {po}). K. Brenner
 C03:  # Ostra Agri Machinery
   contact: Jan Kowal
   dates: long
@@ -728,6 +756,16 @@ C03:  # Ostra Agri Machinery
         Hello,
         we are still waiting for the price of {qty} pcs of {product}.
         Jan Kowal
+  complaint:
+    - subject: "Problem with order {po}"
+      body: |
+        Hello,
+        {defective} pcs of {product} from order {po} do not work. What do we do with them?
+        Jan Kowal, Ostra Agri Machinery
+  complaint reminder:
+    - subject: "Re: Problem with order {po}"
+      body: |
+        Hello, nobody has answered about the {defective} faulty {product} from order {po}. Jan
 C04:  # Nordheim Furniture Systems
   contact: Elin Berg
   dates: week
@@ -780,6 +818,16 @@ C04:  # Nordheim Furniture Systems
       body: |
         Hi, a reminder about {po}: we need the quote for {qty} x {product} to decide.
         Elin Berg
+  complaint:
+    - subject: "Defective goods, PO {po}"
+      body: |
+        Hi,
+        We found {defective} defective units of {product} in PO {po}. Please advise on replacement or credit.
+        Elin Berg, Nordheim Furniture Systems
+  complaint reminder:
+    - subject: "Defective goods PO {po} - reminder"
+      body: |
+        Hi, we have not heard about the {defective} defective {product} from PO {po}. Elin
 C05:  # Calder Care Beds
   contact: Sanne de Vries
   dates: long
@@ -831,6 +879,17 @@ C05:  # Calder Care Beds
       body: |
         Dear sir or madam, a reminder: we are waiting for the offer for {qty} pieces of {product}.
         S. de Vries
+  complaint:
+    - subject: "Quality complaint for order {po}"
+      body: |
+        Dear colleagues,
+        in our order {po} we found {defective} pieces of {product} that are defective. Please let us know the next steps.
+        Sanne de Vries, Calder Care Beds
+  complaint reminder:
+    - subject: "Quality complaint {po}: please respond"
+      body: |
+        Dear colleagues, we are still waiting for your response on the {defective} defective {product} in order {po}.
+        S. de Vries
 C06:  # Vestra Appliances
   contact: Marek Vesely
   dates: dotted
@@ -881,6 +940,16 @@ C06:  # Vestra Appliances
         Hello,
         is the quote for {qty} pcs of {product} coming? We need to order soon.
         M. Vesely
+  complaint:
+    - subject: "Faulty parts in order {po}"
+      body: |
+        Hello,
+        {defective} pcs of {product} in order {po} are faulty. We need a solution.
+        Marek Vesely, Vestra Appliances
+  complaint reminder:
+    - subject: "Re: Faulty parts in order {po}"
+      body: |
+        Hello, no reply yet on the {defective} faulty {product} from order {po}. M. Vesely
 C07:  # Automation Depot, distributor
   contact: Chris Lowe
   dates: us
@@ -910,6 +979,16 @@ C07:  # Automation Depot, distributor
         Hi team,
         Checking on PO {po}, {qty} x {product}, due {date}. Please confirm it is in.
         Chris Lowe
+  complaint:
+    - subject: "Return request, PO {po}"
+      body: |
+        Hi team,
+        We have {defective} defective {product} from PO {po} and would like to return them. How do we proceed?
+        Chris Lowe, Automation Depot
+  complaint reminder:
+    - subject: "Re: Return request, PO {po}"
+      body: |
+        Hi, no word yet on returning the {defective} defective {product} from PO {po}. Chris
 C08:  # Makers Supply, distributor
   contact: Dana Pierce
   dates: short
@@ -938,6 +1017,16 @@ C08:  # Makers Supply, distributor
         Hello,
         PO {po} ({product}, {qty} pcs) is not acknowledged. Is it on your side?
         Dana Pierce
+  complaint:
+    - subject: "Defects in PO {po}"
+      body: |
+        Hello,
+        {defective} units of {product} from PO {po} were defective. Please confirm replacement.
+        Dana Pierce, Makers Supply
+  complaint reminder:
+    - subject: "PO {po} defects - still waiting"
+      body: |
+        Hello, we are still waiting for an answer on the {defective} defective {product} from PO {po}. Dana
 C09:  # Herschel web shop: automatic notices
   contact: Web shop
   dates: iso
@@ -961,3 +1050,11 @@ C09:  # Herschel web shop: automatic notices
     - subject: "[Web shop] Reminder {po}"
       body: |
         Request {po} is still open and unconfirmed. Wanted: {date}.
+  complaint:
+    - subject: "[Web shop] Customer returns for request {po}"
+      body: |
+        Automatic notice: {defective} units of {product} from request {po} were returned by shop customers as defective.
+  complaint reminder:
+    - subject: "[Web shop] Returns {po} not acknowledged"
+      body: |
+        Automatic reminder: the return notice for {product} (request {po}) has not been acknowledged.

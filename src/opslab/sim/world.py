@@ -209,10 +209,13 @@ class World:
         self.freight_due = 0.0
         self.claims_due = 0.0
         self.sales_orders: list[SalesOrder] = []
+        self.waiting_complaints: dict[str, dict] = {}  # received, not yet opened in the books
+        self.quality_inbox: list[OrderMail] = []  # what customers sent quality and the engineer has not read yet
         self.short_picks: dict[str, date] = {}  # when an order's pick last found less than the records said
         self.waiting_enquiries: dict[str, dict] = {}  # asked for, not yet entered: case -> what was asked
         self.enquiry_sent: dict[str, datetime] = {}
         self.enquiry_chased: dict[str, date] = {}
+        self.complaint_chased: dict[str, date] = {}
         self.orders_inbox: list[OrderMail] = []  # what customers sent and the clerk has not read yet
         self.queue: list[WorkOrder] = []
         self.in_production: dict[str, int] = Counter()
@@ -273,6 +276,8 @@ class World:
         for hour in (9, 14):
             self.env.process(self.daily(hour, self.read_orders))
         self.env.process(self.daily(12, self.customers_chase))
+        for hour in (10, 15):
+            self.env.process(self.daily(hour, self.read_complaints))
         if self.records:
             # Suppliers read what the company sent them. Without other writers there is nothing they do not know.
             for hour in (12, 16):
@@ -547,6 +552,12 @@ class World:
             self.emit("customer chased", order.id, "customer", customer=order.customer, product=order.product,
                       qty=order.qty, due=order.due)  # fmt: skip
             self.orders_inbox.append(OrderMail(order.id, self.now, working_day_from(today + timedelta(days=1)), False))
+        for case, asked in self.waiting_complaints.items():
+            if self.now - asked["sent"] < wait or (today - self.complaint_chased.get(case, date.min)).days < 7:
+                continue
+            self.complaint_chased[case] = today
+            self.emit("customer chased", case, "customer", complaint=True, **asked["facts"])
+            self.quality_inbox.append(OrderMail(case, self.now, working_day_from(today + timedelta(days=1)), False))
         for case, asked in self.waiting_enquiries.items():
             if self.now - self.enquiry_sent[case] < wait or (today - self.enquiry_chased.get(case, date.min)).days < 7:
                 continue
@@ -982,24 +993,67 @@ class World:
         work_orders = [lot for lot, _, share in taken if share]
         suspects = [s for wo in work_orders for s in self.suspects.get(wo, [])]
         received = working_day_from(self.now.date() + timedelta(days=chance.randint(3, 25)))
-        closed = working_day_from(received + timedelta(days=chance.randint(7, 30)))
+        span = chance.randint(7, 30)  # working days from the day it is taken up to the answer
         cost = self.scenario.penalties.claim.get(self.customers[order.customer].segment, 0.0)
         cost += max(1, round(bad)) * order.price
 
-        def close():
-            self.claims_due += cost
-            cause = f"defective parts from {suspects[0][1]}" if suspects else "line process"
-            self.emit("complaint closed", case, "quality", cause=cause, cost=round(cost, 2))
-
         def receive():
-            self.emit("complaint received", case, "sales", customer=order.customer, sales_order=order.id,
-                      product=order.product, defective=max(1, round(bad)), work_orders=work_orders)  # fmt: skip
-            # Car makers ask for an 8D report on every complaint; it comes before everything else.
-            if self.customers[order.customer].segment == "oem":
-                self.corrective_action(self._suspect(suspects, order.product), case, 0)
-            self.later(self.moment(closed, 15), close)
+            facts = {"customer": order.customer, "sales_order": order.id, "product": order.product,
+                     "defective": max(1, round(bad)), "work_orders": work_orders}  # fmt: skip
+            self.emit("complaint received", case, "customer", **facts)
+            oem = self.customers[order.customer].segment == "oem"
+            self.waiting_complaints[case] = {"facts": facts, "sent": self.now, "suspects": suspects, "span": span,
+                                             "cost": cost, "oem": oem}  # fmt: skip
+            self._mail_to_quality(case)
 
         self.later(self.moment(received, 11, 240), receive)
+
+    def _mail_to_quality(self, case: str) -> None:
+        rules, chance = self.scenario.policy, self.chance["clerk"]
+        late, overlooked = chance.random(), chance.random()
+        days = chance.randint(*rules.order_late_days)
+        due = self.now.date()
+        for _ in range(days if late < rules.order_late else 0):
+            due = working_day_from(due + timedelta(days=1))
+        self.quality_inbox.append(OrderMail(case, self.now, due, overlooked < rules.order_overlooked))
+
+    def read_complaints(self) -> None:
+        today = self.now.date()
+        waiting = [m for m in self.quality_inbox if m.due <= today]
+        for mail in waiting:
+            self.quality_inbox.remove(mail)
+        if waiting:
+            self.env.process(self.handle_complaints(waiting))
+
+    def handle_complaints(self, messages: list[OrderMail]):
+        chance = self.chance["clerk"]
+        for message in messages:
+            yield self.env.timeout(chance.randrange(3, 12))
+            self.emit("order mail read", message.case, "quality", written=message.written,
+                      overlooked=message.overlooked, desk="quality")  # fmt: skip
+            asked = self.waiting_complaints.get(message.case)
+            if message.overlooked or asked is None:
+                continue
+            yield self.env.timeout(chance.randrange(5, 20))
+            del self.waiting_complaints[message.case]
+            self.enter_complaint(message.case, asked)
+
+    def enter_complaint(self, case: str, asked: dict) -> None:
+        """Quality opens the complaint in the books: only now is it looked into and the clock to the answer runs."""
+        facts = asked["facts"]
+        self.emit("complaint entered", case, "quality", **facts)
+        suspects = asked["suspects"]
+        # Car makers ask for an 8D report on every complaint; it comes before everything else.
+        if asked["oem"]:
+            self.corrective_action(self._suspect(suspects, facts["product"]), case, 0)
+
+        def close():
+            self.claims_due += asked["cost"]
+            cause = f"defective parts from {suspects[0][1]}" if suspects else "line process"
+            self.emit("complaint closed", case, "quality", cause=cause, cost=round(asked["cost"], 2))
+
+        closing = working_day_from(self.now.date() + timedelta(days=asked["span"]))
+        self.later(self.moment(closing, 15), close)
 
     # Procurement
 

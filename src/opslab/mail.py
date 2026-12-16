@@ -122,17 +122,20 @@ class Correspondence:
         the customer does not know: it quotes its own."""
         customer = self.customers[data["customer"]]
         enquiry = data.get("enquiry") or "wanted_days" in data
-        kind = ("enquiry reminder" if data.get("reminder") else "enquiry") if enquiry else (
-            "reminder" if data.get("reminder") else "order"
-        )  # fmt: skip
+        complaint = "defective" in data
+        stem = "enquiry" if enquiry else "complaint" if complaint else "order"
+        kind = f"{stem} reminder" if data.get("reminder") else stem
+        if stem == "order" and data.get("reminder"):
+            kind = "reminder"  # the plain order has had this name from the start
         voice = self.voices[customer.id]
         product = self.products[data["product"]]
-        po = ("RFQ" if enquiry else "") + self.po(customer.id, case, at)
-        wanted = _as_date(data["due"]) if "due" in data else at.date() + timedelta(days=data["wanted_days"])
+        po = data.get("po") or ("RFQ" if enquiry else "") + self.po(customer.id, case, at)
+        wanted = _as_date(data["due"]) if "due" in data else at.date() + timedelta(days=data.get("wanted_days", 0))
         facts = {
             "po": po,
             "product": product.name,
-            "qty": format_number(data["qty"], voice["numbers"]),
+            "qty": format_number(data.get("qty", 0), voice["numbers"]),
+            "defective": format_number(data.get("defective", 0), voice["numbers"]),
             "date": format_date(wanted, voice["dates"]),
         }
         facts["lines"] = f"  {product.name}: {facts['qty']} pcs"
@@ -140,7 +143,8 @@ class Correspondence:
         subject, body = random.Random(identity).choice(
             [(v["subject"].format(**facts), v["body"].format(**facts)) for v in voice[kind]]
         )
-        message = self._message((customer.name, customer.email), self.firm.sales_email, subject, body, at)
+        to = self.firm.quality_email if complaint else self.firm.sales_email
+        message = self._message((customer.name, customer.email), to, subject, body, at)
         message["Message-ID"] = identity
         if kind == "order":
             line = Line(
@@ -150,6 +154,33 @@ class Correspondence:
                                 [line], facts=[("Delivery date", facts["date"])], department="Sales")  # fmt: skip
             content = render(document, voice["layout"], voice["numbers"], voice["dates"])
             message.add_attachment(content, maintype="application", subtype="pdf", filename=f"PO_{po}.pdf")
+        return message
+
+    def complaint_opened(self, data: dict, number: str, at: datetime) -> EmailMessage:
+        """Quality's first answer to a complaint: it is taken up, under our number for it."""
+        customer = self.customers[data["customer"]]
+        voice = self.voices[customer.id]
+        body = (
+            f"Dear {voice['contact']},\n\nWe are sorry about the problem with your order {data['po']}. Your complaint "
+            f"is registered as {number}; our quality engineer is looking into it and will tell you the cause.\n\n"
+            f"Kind regards,\nQuality\n{self.firm.name}\n"
+        )
+        message = self._message(("Quality", self.firm.quality_email), customer.email,
+                                f"Complaint {number} (your order {data['po']})", body, at)  # fmt: skip
+        message["Message-ID"] = f"<{number}.opened.{at:%Y%m%d%H%M%S}@{self.firm.quality_email.split('@')[1]}>"
+        return message
+
+    def complaint_closed(self, data: dict, number: str, cause: str, at: datetime) -> EmailMessage:
+        customer = self.customers[data["customer"]]
+        voice = self.voices[customer.id]
+        body = (
+            f"Dear {voice['contact']},\n\nComplaint {number} about order {data['po']} is closed. Cause: {cause}. "
+            f"The {data['defective']} defective units are being credited or replaced.\n\n"
+            f"Kind regards,\nQuality\n{self.firm.name}\n"
+        )
+        message = self._message(("Quality", self.firm.quality_email), customer.email,
+                                f"Complaint {number} closed (your order {data['po']})", body, at)  # fmt: skip
+        message["Message-ID"] = f"<{number}.closed.{at:%Y%m%d%H%M%S}@{self.firm.quality_email.split('@')[1]}>"
         return message
 
     def quotation(self, data: dict, number: str, at: datetime) -> EmailMessage:
@@ -324,6 +355,7 @@ class Post:
         self.purchasing = Mailbox(enterprise.company.purchasing_email)
         self.accounts = Mailbox(enterprise.company.accounts_email)
         self.sales = Mailbox(enterprise.company.sales_email)
+        self.quality = Mailbox(enterprise.company.quality_email)
         self.customers = {c.id: Mailbox(c.email) for c in enterprise.customers}
         self.suppliers = {s.id: Mailbox(s.email) for s in enterprise.suppliers}
 
@@ -334,7 +366,7 @@ class Post:
 
     def customer_wrote(self, data: dict, case: str, at: datetime) -> str:
         message = self.writer.customer(data, case, at)
-        self.sales.deliver(message, at)
+        (self.quality if "defective" in data else self.sales).deliver(message, at)
         return message["Message-ID"]
 
     def quoted(self, data: dict, number: str, at: datetime, pdf: bytes) -> None:
@@ -351,6 +383,15 @@ class Post:
         message = self.writer.sales_invoice(data, po, number, at)
         message.add_attachment(pdf, maintype="application", subtype="pdf", filename=f"{number}.pdf")
         self.customers[data["customer"]].deliver(message, at, read=True)
+
+    def complaint_opened(self, data: dict, number: str, at: datetime) -> None:
+        self.customers[data["customer"]].deliver(self.writer.complaint_opened(data, number, at), at, read=True)
+
+    def complaint_closed(self, data: dict, number: str, cause: str, at: datetime) -> None:
+        self.customers[data["customer"]].deliver(self.writer.complaint_closed(data, number, cause, at), at, read=True)
+
+    def complaint_read(self, message_id: str) -> None:
+        self.quality.mark_read(message_id)
 
     def order_confirmed(self, data: dict, number: str, delivery: date, at: datetime, pdf: bytes) -> None:
         """Kept in the customer's mailbox as read: the simulation's customer already knows."""
@@ -385,5 +426,12 @@ class Post:
         self.sales.mark_read(message_id)
 
     def empty(self) -> None:
-        for mailbox in [self.purchasing, self.sales, self.accounts, *self.suppliers.values(), *self.customers.values()]:
+        for mailbox in [
+            self.purchasing,
+            self.sales,
+            self.quality,
+            self.accounts,
+            *self.suppliers.values(),
+            *self.customers.values(),
+        ]:
             mailbox.empty()

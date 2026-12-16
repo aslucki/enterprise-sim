@@ -80,6 +80,12 @@ as an order. A lost one is not told to the company: ERPNext marks it lost at onc
 When goods leave, the customer gets a dispatch advice with the delivery note, and the invoice follows by mail a little
 later, both as ERPNext prints them and quoting the customer's own order number. Payments are not mailed.
 
+Complaints reach `quality_email`, in the customer's words and quoting its own order number. A quality desk reads that
+mailbox morning and afternoon; a tenth of the mail waits a few days and 3% is forgotten, so that the customer writes
+again after three days. The complaint is opened in ERPNext as an issue, the customer is sent an acknowledgement, and only
+then is it looked into: the 8D corrective action that car makers ask for and the time to the answer start from the day
+it is opened. Closing it sends the customer the cause.
+
 ## Limits
 
 Suppliers do not understand what a message says beyond the order number: no questions, negotiation or requested dates.

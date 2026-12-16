@@ -65,6 +65,7 @@ class Company(Record):
     currency: str
     purchasing_email: str
     sales_email: str
+    quality_email: str
     accounts_email: str
     working_days_per_year: int
     hours_per_shift: float

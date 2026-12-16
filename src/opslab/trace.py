@@ -47,6 +47,7 @@ STAGES = {
     "sales invoice issued": "invoice",
     "customer paid": "payment",
     "complaint received": "quality",
+    "complaint entered": "quality",
     "complaint closed": "quality",
 }
 

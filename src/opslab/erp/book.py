@@ -20,6 +20,7 @@ class Booker:
         self.costs: dict[str, str] = {}
         self.reports: dict[str, str] = {}  # nonconformities
         self.complaints: dict[str, str] = {}
+        self.complaint_facts: dict[str, dict] = {}
         self.actions: dict[str, str] = {}  # corrective actions
         self.enquiries: dict[str, dict] = {}
         self.investments: dict[str, str] = {}
@@ -76,7 +77,13 @@ class Booker:
             return
         first, case = documents[0], event.case
         match event.activity:
-            case "supplier wrote" | "sales order received" | "customer chased" | "enquiry received":
+            case (
+                "supplier wrote"
+                | "sales order received"
+                | "customer chased"
+                | "enquiry received"
+                | "complaint received"
+            ):
                 self.messages[case, event.time] = first
             case "enquiry entered":
                 self.enquiries[case] = {"opportunity": first}
@@ -117,8 +124,10 @@ class Booker:
                 self.costs[case] = first
             case "nonconformity opened":
                 self.reports[case] = first
-            case "complaint received":
+            case "complaint entered":
                 self.complaints[case] = first
+                po = self.sales[event.data["sales_order"]]["po"]
+                self.complaint_facts[case] = event.data | {"po": po}
             case "corrective action opened":
                 self.actions[case] = first
 
@@ -148,9 +157,15 @@ class Booker:
             case "pick failed":
                 return []  # the warehouse finds the shelf short; nothing is booked
             case "sales order received" | "customer chased":
-                return [self.post.customer_wrote(data | {"reminder": event.activity == "customer chased"}, case, at)]
+                about = data | {"reminder": event.activity == "customer chased"}
+                if data.get("complaint"):
+                    about["po"] = self.sales[data["sales_order"]]["po"]
+                return [self.post.customer_wrote(about, case, at)]
             case "order mail read":
-                self.post.order_read(self.messages[case, data["written"]])
+                if data.get("desk") == "quality":
+                    self.post.complaint_read(self.messages[case, data["written"]])
+                else:
+                    self.post.order_read(self.messages[case, data["written"]])
                 return []
             case "sales order entered":
                 # ERPNext takes no delivery date before the day of entry; an order entered late says today.
@@ -272,10 +287,15 @@ class Booker:
                 books.close_nonconformity(self.reports[case], data["cause"], at)
                 return []
             case "complaint received":
+                po = self.sales[data["sales_order"]]["po"]
+                return [self.post.customer_wrote(data | {"po": po}, case, at)]
+            case "complaint entered":
                 order = self.sales[data["sales_order"]]["order"]
                 name = books.open_complaint(data["customer"], data["product"], data["defective"], order, at)
+                self.post.complaint_opened(data | {"po": self.sales[data["sales_order"]]["po"]}, name, at)
             case "complaint closed":
                 books.close_complaint(self.complaints[case], data["cause"], data["cost"], at)
+                self.post.complaint_closed(self.complaint_facts[case], self.complaints[case], data["cause"], at)
                 return []
 
             case "corrective action opened":

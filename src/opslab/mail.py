@@ -175,7 +175,7 @@ class Correspondence:
         voice = self.voices[customer.id]
         body = (
             f"Dear {voice['contact']},\n\nComplaint {number} about order {data['po']} is closed. Cause: {cause}. "
-            f"The {data['defective']} defective units are being credited or replaced.\n\n"
+            f"Credit or replacement for the defective units ({data['defective']}) is being arranged.\n\n"
             f"Kind regards,\nQuality\n{self.firm.name}\n"
         )
         message = self._message(("Quality", self.firm.quality_email), customer.email,

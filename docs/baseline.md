@@ -10,43 +10,43 @@ The `baseline` scenario. Lowest and highest show how much luck alone moves a fig
 
 | Measure | Average | Lowest | Highest |
 |---|--:|--:|--:|
-| OEM orders on time | 88% | 78% | 97% |
+| OEM orders on time | 87% | 76% | 95% |
 | B2B orders on time | 100% | 98% | 100% |
-| Own-product orders on time | 80% | 63% | 93% |
-| Days late, when late | 8.3 | 1.9 | 23.7 |
-| Revenue, EUR M | 29.24 | 28.01 | 30.91 |
+| Own-product orders on time | 79% | 62% | 93% |
+| Days late, when late | 9.2 | 2.1 | 28.6 |
+| Revenue, EUR M | 29.21 | 28.01 | 30.84 |
 | Prices against list | 99.2% | 99.0% | 99.4% |
 | Quotations sent | 108 | 104 | 111 |
 | Quotations won | 36% | 25% | 47% |
-| Late penalties, EUR k | 145 | 15 | 445 |
-| Operating profit, EUR M | 0.82 | 0.38 | 1.48 |
-| Profit after 19% CIT, EUR M | 0.66 | 0.31 | 1.20 |
-| Result against budget, EUR M | -1.15 | -1.59 | -0.49 |
-| Cash at the end, EUR M | 4.00 | 3.50 | 4.35 |
+| Late penalties, EUR k | 157 | 28 | 393 |
+| Operating profit, EUR M | 0.79 | 0.34 | 1.46 |
+| Profit after 19% CIT, EUR M | 0.64 | 0.28 | 1.18 |
+| Result against budget, EUR M | -1.18 | -1.63 | -0.51 |
+| Cash at the end, EUR M | 4.04 | 3.44 | 4.43 |
 | Lowest cash, EUR M | 1.57 | 1.44 | 1.65 |
 | Overdraft interest, EUR k | 0 | 0 | 0 |
 | Supplier payments postponed | 0 | 0 | 0 |
-| Average month-end stock, EUR M | 1.75 | 1.64 | 1.84 |
-| Late supplier deliveries | 50 | 44 | 63 |
-| Breakdown hours | 721 | 436 | 915 |
-| Preventive maintenance hours | 924 | 887 | 973 |
-| Short deliveries | 19 | 10 | 27 |
+| Average month-end stock, EUR M | 1.76 | 1.63 | 1.89 |
+| Late supplier deliveries | 49 | 41 | 54 |
+| Breakdown hours | 729 | 416 | 981 |
+| Preventive maintenance hours | 923 | 887 | 973 |
+| Short deliveries | 18 | 10 | 28 |
 | Deliveries expedited | 0 | 0 | 0 |
 | Orders to second suppliers | 0 | 0 | 1 |
-| Express and second source, EUR k | 3 | 0 | 39 |
-| Hours waiting for parts | 130 | 6 | 416 |
+| Express and second source, EUR k | 1 | 0 | 8 |
+| Hours waiting for parts | 157 | 23 | 468 |
 | Line positions filled | 92.9% | 91.1% | 94.4% |
 | with overtime | 98.2% | 96.7% | 99.0% |
 | Overtime cost, EUR k | 334 | 280 | 375 |
 | People who left | 26 | 19 | 36 |
 | People hired | 25 | 15 | 35 |
-| Units scrapped, thousand | 39.8 | 25.4 | 57.8 |
-| Parts rejected on receipt, thousand | 44.7 | 11.4 | 83.2 |
-| Nonconformity reports | 159 | 93 | 270 |
-| Customer complaints | 121 | 104 | 134 |
-| Complaint costs, EUR k | 112 | 91 | 129 |
-| Corrective actions closed | 45 | 40 | 53 |
-| of which removed a cause | 6 | 1 | 10 |
+| Units scrapped, thousand | 38.9 | 26.6 | 56.7 |
+| Parts rejected on receipt, thousand | 42.4 | 7.0 | 91.6 |
+| Nonconformity reports | 159 | 87 | 236 |
+| Customer complaints | 120 | 98 | 129 |
+| Complaint costs, EUR k | 112 | 99 | 123 |
+| Corrective actions closed | 45 | 39 | 51 |
+| of which removed a cause | 6 | 2 | 10 |
 
 ## What a decision changes
 
@@ -56,17 +56,17 @@ A difference that helps in only about half of the runs is not distinguishable fr
 
 | Choice | Profit, EUR k | OEM on time, points | Own on time, points | Stock, EUR k | Cash, EUR k |
 |---|--:|--:|--:|--:|--:|
-| `average-planning` | -25 (8) | +0.2 (12) | -0.8 (11) | +132 (0) | +12 (12) |
-| `express` | -179 (1) | +0.8 (9) | +1.4 (13) | +62 (0) | -203 (4) |
-| `quote-higher` | -283 (0) | +0.4 (9) | +5.8 (15) | -30 (19) | -188 (7) |
-| `hold-prices` | -27 (7) | +2.0 (12) | +1.1 (13) | -26 (18) | +74 (14) |
-| `no-overtime` | +47 (14) | -6.6 (2) | -20.5 (0) | +55 (6) | +127 (14) |
-| `extra-operators` | -70 (4) | +0.7 (8) | +0.5 (9) | +7 (7) | -48 (6) |
-| `no-corrective-actions` | -330 (1) | -2.3 (5) | -6.0 (1) | -10 (13) | -134 (7) |
-| `motor-crisis-no-reaction` against `motor-crisis` | -900 (0) | -9.0 (0) | -9.2 (2) | +104 (0) | +406 (19) |
-| `motor-crisis-buffered` against `motor-crisis` | +285 (17) | +4.4 (14) | +4.0 (13) | +1,571 (0) | +685 (19) |
-| `careless-buyer` | +5 (2) | +0.2 (1) | +0.0 (1) | -1 (1) | +16 (2) |
-| `motor-crisis-unread` against `motor-crisis` | -914 (0) | -9.6 (1) | -6.6 (1) | +98 (0) | +371 (19) |
+| `average-planning` | +39 (11) | +1.9 (12) | -0.6 (10) | +122 (1) | -43 (9) |
+| `express` | -158 (2) | +1.2 (12) | +0.4 (11) | +61 (0) | -245 (3) |
+| `quote-higher` | -328 (0) | +1.3 (9) | +6.4 (15) | -32 (17) | -256 (3) |
+| `hold-prices` | +16 (9) | +2.9 (16) | +3.0 (14) | -29 (20) | +7 (11) |
+| `no-overtime` | +11 (11) | -7.5 (4) | -20.1 (0) | +53 (4) | +22 (12) |
+| `extra-operators` | -55 (5) | +1.0 (11) | +1.8 (12) | +1 (8) | -121 (6) |
+| `no-corrective-actions` | -296 (1) | -1.6 (7) | -4.9 (5) | -19 (15) | -192 (3) |
+| `motor-crisis-no-reaction` against `motor-crisis` | -894 (1) | -8.5 (5) | -7.8 (3) | +95 (0) | +459 (19) |
+| `motor-crisis-buffered` against `motor-crisis` | +282 (18) | +4.7 (14) | +5.6 (15) | +1,566 (0) | +683 (19) |
+| `careless-buyer` | +0 (1) | +0.3 (2) | -0.1 (1) | -0 (1) | +11 (1) |
+| `motor-crisis-unread` against `motor-crisis` | -911 (1) | -10.3 (1) | -6.6 (1) | +91 (1) | +428 (19) |
 
 - `average-planning`: Baseline, buying parts by the annual average instead of the forecast.
 - `express`: Baseline, also paying for express transport when a part would otherwise run out.
@@ -86,13 +86,13 @@ Averages of the main measures when the world is different.
 
 | Measure | `baseline` | `calm` | `motor-crisis` | `labour-shortage` | `tight-cash` | `l2-no-jams` |
 |---|--:|--:|--:|--:|--:|--:|
-| OEM orders on time | 88% | 94% | 84% | 84% | 89% | 90% |
-| Own-product orders on time | 80% | 94% | 77% | 67% | 78% | 91% |
-| Revenue, EUR M | 29.24 | 30.54 | 29.01 | 28.83 | 29.16 | 29.28 |
-| Operating profit, EUR M | 0.82 | 2.40 | 0.39 | 0.72 | 0.80 | 0.88 |
+| OEM orders on time | 87% | 94% | 84% | 83% | 88% | 91% |
+| Own-product orders on time | 79% | 94% | 77% | 66% | 79% | 91% |
+| Revenue, EUR M | 29.21 | 30.54 | 28.96 | 28.89 | 29.22 | 29.25 |
+| Operating profit, EUR M | 0.79 | 2.40 | 0.38 | 0.76 | 0.82 | 0.86 |
 | Lowest cash, EUR M | 1.57 | 1.65 | 1.57 | 1.57 | -1.23 | 1.56 |
-| Hours waiting for parts | 130 | 11 | 448 | 114 | 137 | 183 |
-| Units scrapped, thousand | 39.8 | 0.0 | 41.8 | 40.0 | 38.7 | 37.1 |
+| Hours waiting for parts | 157 | 11 | 490 | 108 | 147 | 167 |
+| Units scrapped, thousand | 38.9 | 0.0 | 39.4 | 40.8 | 38.6 | 37.6 |
 
 - `calm`: Nothing goes wrong. Demand still varies a little. The reference for what disruptions cost.
 - `motor-crisis`: The baseline year, and the only motor supplier stops delivering for two months from September.

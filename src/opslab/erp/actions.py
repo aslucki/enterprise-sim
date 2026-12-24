@@ -294,12 +294,33 @@ class Books:
             item["cost_center"] = self.cost_centres[self.products[product].line]
         return self._submit("Delivery Note", doc)["name"]
 
-    def sales_invoice(self, sales_order: str, customer: str, product: str, at: datetime) -> str:
+    def cancel_sales(self, sales_order: str) -> None:
+        self.erp.update("Sales Order", sales_order, {"docstatus": 2})
+
+    def close_sales(self, sales_order: str) -> None:
+        method = "erpnext.selling.doctype.sales_order.sales_order.update_status"
+        self.erp.call(method, status="Closed", name=sales_order)
+
+    def return_delivery(self, delivery_note: str, qty: float, at: datetime) -> str:
+        """The customer sent this much of a delivery back."""
+        method = "erpnext.stock.doctype.delivery_note.delivery_note.make_sales_return"
+        doc = self.erp.call(method, source_name=delivery_note)
+        doc.update(**_posted(at))  # a return keeps the rate of the delivery it undoes
+        for item in doc["items"]:
+            item["qty"] = -qty
+        return self._submit("Delivery Note", doc)["name"]
+
+    def sales_invoice(
+        self, sales_order: str, customer: str, product: str, at: datetime, qty: float | None = None
+    ) -> str:
+        """`qty` when the customer accepted less than the order says."""
         party = self.customers[customer]
         doc = self._map(f"{SELLING}.make_sales_invoice", sales_order, at)
         # ERPNext's single default income account cannot keep the three kinds of revenue apart.
         income = self.accounts[income_account(party.country)]
         for item in doc["items"]:
+            if qty is not None:
+                item["qty"] = qty
             item["income_account"] = income
             item["cost_center"] = self.cost_centres[self.products[product].line]
         doc["due_date"] = (at.date() + timedelta(days=party.payment_days)).isoformat()
@@ -515,8 +536,8 @@ class Books:
 
     # Money
 
-    def pay(self, doctype: str, invoice: str, at: datetime) -> str:
-        """Settle an invoice in full into, or from, the EUR bank account.
+    def pay(self, doctype: str, invoice: str, at: datetime, short: float = 0) -> str:
+        """Settle an invoice, less what is disputed, into or from the EUR bank account.
 
         Built here because ERPNext's get_payment_entry looks up the rate for today, not for the payment date.
         """
@@ -524,7 +545,8 @@ class Books:
         incoming = doctype == "Sales Invoice"
         party_type = "Customer" if incoming else "Supplier"
         party_account = doc["debit_to" if incoming else "credit_to"]
-        bank, amount, rate = self.accounts["131"], doc["outstanding_amount"], self.rate(at.date())
+        bank, rate = self.accounts["131"], self.rate(at.date())
+        amount = round(doc["outstanding_amount"] - short, 2)
         values = {
             "company": self.company,
             "payment_type": "Receive" if incoming else "Pay",

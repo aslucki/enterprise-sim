@@ -5,7 +5,7 @@ from collections import deque
 from datetime import date, datetime, time, timedelta
 
 from opslab.sim.calendar import months, working_day_from
-from opslab.sim.interface import Receipt, SalesOrder, po_number
+from opslab.sim.interface import Receipt, SalesEntry, SalesOrder, po_number
 from opslab.sim.kernel import START, Kernel
 from opslab.sim.world import market
 
@@ -126,8 +126,28 @@ class Customers:
         self.kernel.emit("sales order received", order.id, "customer", **data)
         self.company.order_received(order)
 
-    def confirm(self, order: SalesOrder) -> None:
-        order.entered = self.kernel.now
+    def confirm(self, order: SalesOrder, entry: SalesEntry) -> None:
+        """The customer gets a confirmation, and may see that it is not what it ordered."""
+        order.entered = order.entered or self.kernel.now
+        order.confirmed[entry.id] = entry.qty
+        wrong = (entry.product, entry.due, entry.price) != (order.product, order.due, order.price)
+        if wrong or sum(order.confirmed.values()) != order.qty:
+            if self.kernel.chance["disputes"].random() < self.scenario.sales.order_error_noticed:
+                self._dispute(order, "correction", entry.id, order.qty)
+
+    def withdraw(self, order: SalesOrder, entry: str) -> None:
+        order.confirmed.pop(entry, None)
+
+    def _dispute(self, order: SalesOrder, dispute: str, entry: str, qty: int) -> None:
+        """Write the next working day about what is not as ordered."""
+
+        def write():
+            self.kernel.emit("customer disputed", order.id, "customer", customer=order.customer,
+                             product=order.product, qty=qty, due=order.due, dispute=dispute)  # fmt: skip
+            self.company.order_disputed(order, dispute, entry)
+
+        day = working_day_from(self.kernel.now.date() + timedelta(days=1))
+        self.kernel.later(self.kernel.moment(day, 9, stream="disputes"), write)
 
     def chase(self) -> None:
         """A customer whose order, enquiry or complaint has had no sign of life asks about it, then again a week
@@ -255,20 +275,29 @@ class Customers:
 
     # What arrives
 
-    def receive(self, customer: str, po: str, taken: list[tuple[str, float, float]]) -> Receipt:
-        """Goods have left for the customer: they count against the supplier's record, and may cost a penalty or
-        come back as a complaint."""
+    def receive(self, entry: SalesEntry, taken: list[tuple[str, float, float]]) -> Receipt:
+        """Goods arrive against one of the customer's orders. What it did not order it sends back; what it keeps
+        counts against the supplier's record, and may cost a penalty or come back as a complaint."""
         now = self.kernel.now
-        order = self.by_po[customer, po]
-        order.shipped = now
-        late = max(0, (now.date() - order.due).days)
-        self.record[order.customer].append(not late)
+        order = self.by_po[entry.customer, entry.po]
+        accepted = min(entry.qty, order.qty - order.received) if entry.product == order.product else 0
+        kept, returned = _split(taken, accepted)
+        order.received += accepted
+        order.confirmed[entry.id] = accepted
+        complete = accepted > 0 and order.received >= order.qty
+        late = max(0, (now.date() - order.due).days) if accepted else 0
+        if complete:
+            order.shipped = now
+            self.record[order.customer].append(not late)
+        elif order.received < order.qty:
+            self._dispute(order, "shortfall", entry.id, order.qty - order.received)
         rules = self.scenario.penalties
         if late and self.parties[order.customer].segment == "oem" and rules.oem_per_day:
-            value = order.qty * order.price
+            value = accepted * order.price
             self.company.penalty_claimed(value * min(rules.oem_cap, rules.oem_per_day * late))
-        self._complain(order, taken)
-        return Receipt(order.id, order.due, late)
+        if accepted:
+            self._complain(order, kept)
+        return Receipt(order.id, order.due, late, accepted, complete, returned)
 
     def _complain(self, order: SalesOrder, taken: list[tuple[str, float, float]]) -> None:
         """A shipment with bad units in it may come back as a complaint some days later."""
@@ -295,9 +324,15 @@ class Customers:
     def acknowledge_complaint(self, case: str) -> None:
         del self.complaints_open[case]
 
-    def pay(self, order: str, customer: str, amount: float) -> None:
-        """Pay an invoice when due, or some time later."""
-        customer = self.parties[customer]
+    def pay(self, entry: SalesEntry, amount: float) -> None:
+        """Pay an invoice when due, or some time later, and no dearer than was ordered."""
+        order, customer = self.by_po[entry.customer, entry.po], self.parties[entry.customer]
+        paid = amount * min(1, order.price / entry.price)
+        data = {"customer": customer.id, "amount": paid}
+        if paid < amount:
+            data["short"] = amount - paid
+        if entry.id != order.id:
+            data["entry"] = entry.id
         now = self.kernel.now
         due = now.date() + timedelta(days=customer.payment_days)
         rules, chance = self.scenario.payments, self.kernel.chance["payments"]
@@ -307,5 +342,18 @@ class Customers:
         moment = max(self.kernel.moment(working_day_from(due), 13), now + timedelta(minutes=5))
         self.kernel.later(
             moment,
-            lambda: self.kernel.emit("customer paid", order, "finance", customer=customer.id, amount=amount),
+            lambda: self.kernel.emit("customer paid", order.id, "finance", **data),
         )
+
+
+def _split(lots: list[tuple[str, float, float]], units: float) -> tuple[list, tuple]:
+    """The first `units` of these lots, and the rest."""
+    first, rest = [], []
+    for lot, qty, share in lots:
+        part = min(qty, units)
+        units -= part
+        if part:
+            first.append((lot, part, share))
+        if qty - part:
+            rest.append((lot, qty - part, share))
+    return first, tuple(rest)

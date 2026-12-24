@@ -55,7 +55,7 @@ def test_customers_write_in_their_own_words_and_attach_the_order():
 
 def test_a_confirmation_names_both_order_numbers_and_the_delivery_day():
     writer = Correspondence(load())
-    data = {"customer": "C02", "case": "SO-00123", "written": datetime(2026, 3, 9, 7, 30)}
+    data = {"customer": "C02", "case": "SO-00123", "po": "0226-00123"}
 
     message = writer.confirmation(data, "SAL-ORD-2026-00123", date(2026, 3, 20), datetime(2026, 3, 9, 9, 0))
     body = message.get_content()
@@ -133,3 +133,12 @@ def test_a_complaint_mail_goes_to_quality_with_the_customers_order_number_and_a_
     assert mail["To"] == load().company.quality_email and "010326-00123" in mail.get_content()
     assert chaser["Subject"] != mail["Subject"] and not list(mail.iter_attachments())
     assert "ISS-2026-00004" in opened["Subject"] and "line process" in closed.get_content()
+
+
+def test_every_customer_has_words_for_whatever_it_writes_about_an_order():
+    writer, at = Correspondence(load()), datetime(2026, 3, 9, 9, 0)
+    for customer in load().customers:
+        data = {"customer": customer.id, "product": next(iter(customer.demand)), "qty": 100, "due": date(2026, 3, 20),
+                "price": 1.0, "po": "0126-00001"}  # fmt: skip
+        for extra in [{}, {"reminder": True}, {"dispute": "correction"}, {"dispute": "shortfall"}]:
+            assert writer.customer(data | extra, "SO-00001", at)["Subject"]

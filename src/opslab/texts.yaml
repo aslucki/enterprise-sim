@@ -596,7 +596,8 @@ S10:  # Warta Elektronik
         Warta Elektronik
 
 # Customers, to sales. Placeholders: {po} the customer's own order number, {product}, {qty}, {date} the day the goods
-# are wanted, {lines} the order as a list. Reminders ask after an order nobody has answered. Same conventions as above.
+# are wanted, {lines} the order as a list. Reminders ask after an order nobody has answered, corrections say a
+# confirmation is not what was ordered, shortfalls that a delivery was not. Same conventions as above.
 C01:  # Hayashi Motor Europe, the OEM: schedule releases
   contact: Tomas Havel
   dates: iso
@@ -615,6 +616,18 @@ C01:  # Hayashi Motor Europe, the OEM: schedule releases
         Supplier,
         Call-off {po} attached: {product}, {qty} pcs, wanted at the gate on {date}.
         Late delivery is subject to the penalties of the supply agreement.
+        T. Havel
+  correction:
+    - subject: "Confirmation of {po} is wrong"
+      body: |
+        Dear supplier,
+        Your confirmation does not match release {po}. The release stands: {product}, {qty} pcs, {date}. Correct it.
+        T. Havel
+  shortfall:
+    - subject: "Delivery against {po} is not complete"
+      body: |
+        Supplier,
+        Release {po} is still open: {qty} pcs of {product}, due {date}. Deliver the rest without delay.
         T. Havel
   reminder:
     - subject: "Missing confirmation of release {po}"
@@ -662,6 +675,18 @@ C02:  # Brenner Fluid Control
         Hello,
         our order {po} is attached. Delivery wanted {date}.
         Please confirm.
+        K. Brenner
+  correction:
+    - subject: "Your confirmation of order {po}"
+      body: |
+        Good day,
+        your confirmation differs from our order {po}. We ordered {qty} pieces of {product} for {date}. Please correct.
+        K. Brenner
+  shortfall:
+    - subject: "Order {po}: delivery not as ordered"
+      body: |
+        Good day,
+        from order {po} we are still missing {qty} pieces of {product} (due {date}). Please send them.
         K. Brenner
   reminder:
     - subject: "Order {po} - confirmation missing"
@@ -725,6 +750,18 @@ C03:  # Ostra Agri Machinery
         please accept our order {po}, {product}, {qty} pcs, delivery {date}.
         Best regards
         Jan Kowal
+  correction:
+    - subject: "{po}: please check your confirmation"
+      body: |
+        Hello,
+        I think the confirmation for {po} is not right. It should read {product}, {qty} pcs, {date}.
+        Jan
+  shortfall:
+    - subject: "{po} - not all here"
+      body: |
+        Hello,
+        we still wait for {qty} pcs of {product} on order {po}. It was due {date}.
+        Jan Kowal
   reminder:
     - subject: "Re: {po}"
       body: |
@@ -784,6 +821,18 @@ C04:  # Nordheim Furniture Systems
       body: |
         Hi,
         Please deliver {qty} pcs of {product} on {date} (PO {po}, attached).
+        Elin
+  correction:
+    - subject: "Correction needed: PO {po}"
+      body: |
+        Hi,
+        the order confirmation doesn't match PO {po}: it is {qty} x {product}, delivery {date}. Can you fix it?
+        Elin
+  shortfall:
+    - subject: "PO {po} delivered incorrectly"
+      body: |
+        Hi,
+        PO {po} is not complete on our side, {qty} pcs of {product} are still outstanding since {date}.
         Elin
   reminder:
     - subject: "PO {po} - confirmation"
@@ -845,6 +894,18 @@ C05:  # Calder Care Beds
       body: |
         Dear sir or madam,
         We would like to order {qty} pieces of {product}, delivery {date}. Order number {po}.
+        Sanne de Vries
+  correction:
+    - subject: "Order confirmation for {po} incorrect"
+      body: |
+        Dear colleagues,
+        your confirmation differs from our order {po} ({product}, {qty} pieces, {date}). Kindly send a corrected one.
+        Sanne de Vries
+  shortfall:
+    - subject: "Outstanding quantity on order {po}"
+      body: |
+        Dear colleagues,
+        {qty} pieces of {product} from our order {po} have not reached us as ordered. They were due on {date}.
         Sanne de Vries
   reminder:
     - subject: "Order {po}: no confirmation"
@@ -909,6 +970,18 @@ C06:  # Vestra Appliances
         {lines}
         Needed {date}.
         M. Vesely
+  correction:
+    - subject: "Wrong confirmation for order {po}"
+      body: |
+        Hello,
+        your confirmation is not what we ordered: {product}, {qty} pcs, {date}. Please fix.
+        Marek
+  shortfall:
+    - subject: "Order {po}: parts missing"
+      body: |
+        Hello,
+        order {po} is not complete. We still need {qty} pcs of {product}, it was for {date}.
+        Marek
   reminder:
     - subject: "Re: Order {po} from Vestra"
       body: |
@@ -969,6 +1042,18 @@ C07:  # Automation Depot, distributor
         {lines}
         Needed in our warehouse {date}.
         Chris
+  correction:
+    - subject: "PO {po} - confirmation mismatch"
+      body: |
+        Hi team,
+        The confirmation doesn't match PO {po}: {qty} x {product}, ship by {date}. Please revise.
+        Chris
+  shortfall:
+    - subject: "PO {po} short shipped"
+      body: |
+        Hi team,
+        We're still short {qty} x {product} on PO {po} (due {date}). When does it ship?
+        Chris
   reminder:
     - subject: "Re: PO {po}"
       body: |
@@ -1007,6 +1092,18 @@ C08:  # Makers Supply, distributor
         Hello,
         We are reordering {product}: {qty} pcs, PO {po}, for {date}.
         Dana
+  correction:
+    - subject: "Please correct your confirmation, PO {po}"
+      body: |
+        Hello,
+        your confirmation differs from PO {po}. It is {qty} of {product}, {date}.
+        Dana
+  shortfall:
+    - subject: "PO {po} incomplete"
+      body: |
+        Hello,
+        PO {po}: {qty} pcs of {product} still to come. Due was {date}.
+        Dana
   reminder:
     - subject: "PO {po} acknowledgement"
       body: |
@@ -1043,6 +1140,14 @@ C09:  # Herschel web shop: automatic notices
         Automatic stock request {po}.
         {lines}
         Wanted: {date}.
+  correction:
+    - subject: "[Web shop] Confirmation mismatch {po}"
+      body: |
+        Automatic notice: the confirmation of request {po} does not match it ({product}, {qty} pcs, {date}).
+  shortfall:
+    - subject: "[Web shop] Request {po} not fulfilled"
+      body: |
+        Automatic notice: request {po} is still open for {qty} pcs of {product}, wanted {date}.
   reminder:
     - subject: "[Web shop] Request {po} not confirmed"
       body: |

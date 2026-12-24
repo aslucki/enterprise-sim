@@ -59,12 +59,14 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
             case "quotation lost" if inside:
                 total["lost"] += 1
             case "goods shipped":
-                shipped[event.case] = day
+                complete = data.get("complete", True)
+                if complete:  # an order is delivered when the customer has all of it
+                    shipped[event.case] = day
                 if inside:
                     total["revenue"] += data["value"]
-                    total["list_value"] += data["qty"] * listed[data["product"]]
+                    total["list_value"] += data.get("accepted", data["qty"]) * listed[data["product"]]
                     total["materials"] += data["material_cost"]
-                    if data["days_late"]:
+                    if complete and data["days_late"]:
                         days_late.append(data["days_late"])
             case "delivery expedited" if inside:
                 total["expedited"] += 1

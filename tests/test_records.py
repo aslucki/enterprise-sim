@@ -240,7 +240,8 @@ def test_the_warehouse_ships_what_the_order_book_says_not_what_the_customer_aske
 
     ordered = {e.case: e.data["qty"] for e in company() if e.activity == "sales order received"}
     events = company(mistype)
-    shipped = [e for e in shipped_after_march(events) if e.case in ordered]
+    # What is then missing is entered again, so only each order's first entry is looked at.
+    shipped = [e for e in shipped_after_march(events) if e.case in ordered and "entry" not in e.data]
 
     assert shipped
     assert all(e.data["qty"] == round(ordered[e.case] / 2) for e in shipped if e.data["due"] > date(2026, 3, 9))

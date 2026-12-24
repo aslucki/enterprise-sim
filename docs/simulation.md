@@ -57,8 +57,26 @@ is on the order only once the buyer has read the message and entered it. The buy
 `mail_per_day` messages, leaves some for later (`mail_late`) and forgets some (`mail_overlooked`); these are invented
 and set in the scenario. Each reading is kept in `data/runs/erp/readings.jsonl`, and a
 replay uses it instead of reading again. A supplier hears of an order, a change or a cancellation only by
-[mail](mail.md). Other departments still work from the simulation's own books, and so does forecasting. Runs without
+[mail](mail.md). Forecasting still works from the simulation's own books. Runs without
 ERPNext have no records to differ from.
+
+## Customer orders
+
+An order arrives by mail and waits for the sales clerk, who enters it and confirms it. The clerk leaves some for later
+(`order_late`), forgets some (`order_overlooked`) and types some wrong (`order_mistyped`): a quantity, a date, a price
+or a product, or the order twice. An accepted quotation is not typed again. What the warehouse ships, planning covers
+and finance invoices is what the order book says, not what the customer asked for. In a booked run the order book is
+read from ERPNext.
+
+| Mistake | What follows |
+|---|---|
+| Seen on the confirmation (`order_error_noticed`) | The customer writes; the clerk corrects or cancels what has not left yet |
+| Too few units | The customer takes them and writes for the rest, which is late from the date it asked for |
+| Too many, or the order twice | What was not ordered comes back the next working day |
+| Wrong product | All of it comes back, and the customer writes |
+| Wrong price | The customer pays no more than its own price |
+
+All these figures are invented.
 
 ## Quotations and prices
 

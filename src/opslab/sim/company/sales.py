@@ -2,6 +2,7 @@
 
 import math
 from bisect import insort
+from dataclasses import replace
 from datetime import date, timedelta
 
 from opslab.sim.calendar import working_day_from
@@ -17,6 +18,7 @@ class Sales:
         self.mailed: dict[str, SalesOrder] = {}  # every purchase order received, entered or not
         self.book: list[SalesEntry] = []  # the orders entered, by number
         self.entered: dict[str, SalesEntry] = {}  # the same, by our number
+        self.entries: dict[str, list[str]] = {}  # by case: the numbers of the entries made for one order
         self.waiting_enquiries: dict[str, dict] = {}  # asked for, not yet entered: case -> what was asked
 
     def segment(self, order: SalesOrder | SalesEntry) -> str:
@@ -52,6 +54,10 @@ class Sales:
     def enquiry_chased(self, case: str) -> None:
         self._file_reminder(case, enquiry=True)
 
+    def order_disputed(self, order: SalesOrder, dispute: str, entry: str) -> None:
+        self._file_reminder(order.id)
+        self.orders_inbox[-1] = replace(self.orders_inbox[-1], dispute=dispute, entry=entry)
+
     def read_orders(self) -> None:
         today = self.kernel.now.date()
         waiting = [m for m in self.orders_inbox if m.due <= today]
@@ -63,7 +69,9 @@ class Sales:
     def _handle(self, messages: list[OrderMail]):
         chance, emit = self.kernel.chance["clerk"], self.kernel.emit
         for message in messages:
-            yield self.kernel.env.timeout(chance.randrange(3, 12))
+            # Mistakes and what follows from them draw on their own stream, so that the clerk's day is the same one.
+            pace = self.kernel.chance["entry"] if message.dispute else chance
+            yield self.kernel.env.timeout(pace.randrange(3, 12))
             if message.enquiry:
                 emit("order mail read", message.case, "sales", written=message.written, overlooked=message.overlooked)
                 asked = self.waiting_enquiries.get(message.case)
@@ -76,18 +84,86 @@ class Sales:
                 continue
             order = self.mailed[message.case]
             emit("order mail read", order.id, "sales", written=message.written, overlooked=message.overlooked)
-            if message.overlooked or order.id in self.entered:
+            if message.dispute:
+                yield self.kernel.env.timeout(pace.randrange(2, 6))
+                self._settle(order, message)
+                continue
+            if message.overlooked or order.id in self.entries:
                 continue
             yield self.kernel.env.timeout(chance.randrange(2, 6))
-            entry = self._copy(order)
-            self.company.customers.confirm(order)
-            self.entered[entry.id] = entry
-            insort(self.book, entry, key=lambda o: o.id)
-            data = {"customer": entry.customer, "product": entry.product, "qty": entry.qty, "due": entry.due,
-                    "price": entry.price, "written": message.written}  # fmt: skip
-            if order.quotation:
-                data["quotation"] = order.quotation
-            emit("sales order entered", order.id, "sales", **data)
+            entry, twice = self._mistype(self._copy(order), order)
+            self._enter(order, entry, message.written)
+            if twice:
+                yield self.kernel.env.timeout(self.kernel.chance["entry"].randrange(2, 6))
+                self._enter(order, replace(entry, id=self._next_number(order)), message.written)
+
+    # Entries
+
+    def _copy(self, order: SalesOrder) -> SalesEntry:
+        """The order as the customer wrote it."""
+        po = po_number(order.customer, order.id, order.sent)
+        return SalesEntry(order.id, po, order.customer, order.product, order.qty, order.due, order.price)
+
+    def _mistype(self, entry: SalesEntry, order: SalesOrder) -> tuple[SalesEntry, bool]:
+        """What the clerk types, and whether it gets typed twice. An accepted quotation is not typed again."""
+        chance = self.kernel.chance["entry"]
+        wrong = chance.random() < self.company.policy.order_mistyped
+        if order.quotation or not wrong:
+            return entry, False
+        others = [p for p in self.customers[order.customer].demand if p != order.product]
+        kind = chance.choice(["quantity", "date", "price", "duplicate", *(["product"] if others else [])])
+        match kind:
+            case "quantity":
+                entry.qty = _transposed(entry.qty, chance)
+            case "date":
+                later = working_day_from(entry.due + timedelta(days=7))
+                earlier = working_day_from(entry.due - timedelta(days=7))
+                entry.due = earlier if earlier > self.kernel.now.date() and chance.random() < 0.5 else later
+            case "price":
+                entry.price = round(entry.price * chance.choice([0.9, 0.95, 1.05, 1.1]), 2)
+            case "product":
+                entry.product = chance.choice(others)
+        return entry, kind == "duplicate"
+
+    def _next_number(self, order: SalesOrder) -> str:
+        return f"{order.id}/{len(self.entries[order.id]) + 1}"
+
+    def _enter(self, order: SalesOrder, entry: SalesEntry, written, activity: str = "sales order entered") -> None:
+        """Put an entry in the order book and send the customer its confirmation."""
+        if entry.id in self.entered:
+            self.book.remove(self.entered[entry.id])
+        else:
+            self.entries.setdefault(order.id, []).append(entry.id)
+        self.entered[entry.id] = entry
+        insort(self.book, entry, key=lambda o: o.id)
+        self.company.customers.confirm(order, entry)
+        data = {"customer": entry.customer, "product": entry.product, "qty": entry.qty, "due": entry.due,
+                "price": entry.price, "written": written}  # fmt: skip
+        if order.quotation:
+            data["quotation"] = order.quotation
+        if entry.id != order.id:
+            data["entry"] = entry.id
+        self.kernel.emit(activity, order.id, "sales", **data)
+
+    def _settle(self, order: SalesOrder, message: OrderMail) -> None:
+        """A customer says a confirmation or a delivery is not what it ordered: put right what is still to come."""
+        open_entries = [self.entered[n] for n in self.entries.get(order.id, []) if n in self.entered]
+        coming = {e.id: e.qty for e in open_entries if not e.shipped}
+        if message.dispute == "shortfall":
+            missing = order.qty - order.received - sum(coming.values())
+            if missing > 0:
+                entry = replace(self._copy(order), id=self._next_number(order), qty=missing)
+                self._enter(order, entry, message.written)
+        elif message.entry in coming:
+            rest = order.qty - order.received - sum(q for n, q in coming.items() if n != message.entry)
+            if rest > 0:
+                entry = replace(self._copy(order), id=message.entry, qty=rest)
+                self._enter(order, entry, message.written, "sales order corrected")
+            else:
+                self.book.remove(self.entered.pop(message.entry))
+                self.company.customers.withdraw(order, message.entry)
+                data = {"entry": message.entry} if message.entry != order.id else {}
+                self.kernel.emit("sales order cancelled", order.id, "sales", **data)
 
     # The order book
 
@@ -101,11 +177,6 @@ class Sales:
     def order_book(self) -> dict[str, list]:
         """Each open order as the order book says: [day to leave, customer, their number, product, quantity, price]."""
         return self.company.records.sales(self.kernel.now)
-
-    def _copy(self, order: SalesOrder) -> SalesEntry:
-        """The clerk types the order in from what the customer sent."""
-        po = po_number(order.customer, order.id, order.sent)
-        return SalesEntry(order.id, po, order.customer, order.product, order.qty, order.due, order.price)
 
     def _recorded(self, name: str, leaves: str, customer: str, po: str, product: str, qty: float, price: float):
         """An order as the records have it. The day the customer asked for is remembered by whoever entered it."""
@@ -148,6 +219,16 @@ class Sales:
 
         answer = working_day_from(self.kernel.now.date() + timedelta(days=talks))
         self.kernel.later(self.kernel.moment(answer, 15, stream="reviews"), agree)
+
+
+def _transposed(qty: int, chance) -> int:
+    """Two neighbouring digits swapped; a digit too many where there are none to swap."""
+    digits = str(qty)
+    places = [i for i in range(len(digits) - 1) if digits[i] != digits[i + 1] and (i or digits[1] != "0")]
+    if not places:
+        return qty * 10
+    i = chance.choice(places)
+    return int(digits[:i] + digits[i + 1] + digits[i] + digits[i + 2 :])
 
 
 def _working_days_after(day: date, count: int) -> date:

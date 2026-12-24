@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 from opslab import economics
 from opslab.sim.calendar import working_day_from
 from opslab.sim.company import policy
-from opslab.sim.interface import Delivery, SalesEntry
+from opslab.sim.interface import Delivery, Receipt, SalesEntry
 
 DOMESTIC_VAT = 0.23
 
@@ -139,21 +139,49 @@ class Logistics:
             order.shipped = True
             if entry := sales.entered.get(order.id):
                 entry.shipped = True
-            received = company.customers.receive(order.customer, order.po, taken)
-            value = order.qty * order.price
-            cost = order.qty * economics.material_cost(self.enterprise, self.products[order.product])
-            kernel.emit("goods shipped", received.order, "logistics", customer=order.customer, product=order.product,
-                        qty=order.qty, due=received.due, days_late=received.days_late, value=value, material_cost=cost,
-                        lots=[[lot, qty] for lot, qty, _ in taken])  # fmt: skip
+            receipt = company.customers.receive(order, taken)
+            value = receipt.accepted * order.price
+            cost = receipt.accepted * economics.material_cost(self.enterprise, self.products[order.product])
+            data = {"customer": order.customer, "product": order.product, "qty": order.qty, "due": receipt.due,
+                    "days_late": receipt.days_late, "value": value, "material_cost": cost,
+                    "lots": [[lot, qty] for lot, qty, _ in taken]}  # fmt: skip
+            if order.id != receipt.order:
+                data["entry"] = order.id
+            if receipt.accepted != order.qty:
+                data["accepted"] = receipt.accepted
+            if not receipt.complete:
+                data["complete"] = False
+            kernel.emit("goods shipped", receipt.order, "logistics", **data)
             company.finance.sold(value - cost)
-            delay = timedelta(minutes=kernel.chance["timing"].randrange(20, 120))
-            kernel.later(kernel.now + delay, lambda o=order: self._invoice(o))
+            if receipt.returned:
+                self._expect_back(order, receipt)
+            if receipt.accepted:
+                delay = timedelta(minutes=kernel.chance["timing"].randrange(20, 120))
+                kernel.later(kernel.now + delay, lambda o=order, r=receipt: self._invoice(o, r))
 
-    def _invoice(self, order: SalesEntry) -> None:
+    def _expect_back(self, order: SalesEntry, receipt: Receipt) -> None:
+        """What the customer did not accept comes back the next working day."""
+
+        def arrive():
+            self.company.plant.restock(order.product, receipt.returned)
+            data = {"product": order.product, "qty": order.qty - receipt.accepted}
+            if order.id != receipt.order:
+                data["entry"] = order.id
+            self.kernel.emit("goods returned", receipt.order, "logistics", **data)
+
+        day = working_day_from(self.kernel.now.date() + timedelta(days=1))
+        self.kernel.later(self.kernel.moment(day, 10), arrive)
+
+    def _invoice(self, order: SalesEntry, receipt: Receipt) -> None:
         customer = self.customers[order.customer]
-        value = order.qty * order.price
+        value = receipt.accepted * order.price
         payable = value * (1 + DOMESTIC_VAT if customer.country == "PL" else 1)
-        self.kernel.emit("sales invoice issued", order.id, "finance", customer=customer.id, amount=payable,
-                         due=self.kernel.now.date() + timedelta(days=customer.payment_days))  # fmt: skip
+        data = {"customer": customer.id, "amount": payable,
+                "due": self.kernel.now.date() + timedelta(days=customer.payment_days)}  # fmt: skip
+        if order.id != receipt.order:
+            data["entry"] = order.id
+        if receipt.accepted != order.qty:
+            data["qty"] = receipt.accepted
+        self.kernel.emit("sales invoice issued", receipt.order, "finance", **data)
         self.company.finance.output_tax(payable - value)
-        self.company.customers.pay(order.id, customer.id, payable)
+        self.company.customers.pay(order, payable)

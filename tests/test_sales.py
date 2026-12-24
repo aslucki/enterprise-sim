@@ -47,7 +47,7 @@ def test_quoting_higher_meets_the_same_enquiries_and_wins_fewer():
 
 
 def test_an_order_is_invoiced_at_the_price_agreed_for_it():
-    events = run()
+    events = run(order_mistyped=0.0)  # a mistyped order is shipped and priced as typed
     prices = {case: d["price"] * d["qty"] for case, d in of(events, "sales order received").items()}
     shipped = of(events, "goods shipped")
     assert all(abs(d["value"] - prices[case]) < 1e-6 for case, d in shipped.items())

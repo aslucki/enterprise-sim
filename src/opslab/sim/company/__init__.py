@@ -54,6 +54,7 @@ class Company:
 
         self.order_received = self.sales.order_received
         self.order_chased = self.sales.order_chased
+        self.order_disputed = self.sales.order_disputed
         self.enquiry_received = self.sales.enquiry_received
         self.enquiry_chased = self.sales.enquiry_chased
         self.price_review_requested = self.sales.price_review_requested

@@ -34,6 +34,7 @@ class Sales(Record):
     price_reduction: dict[str, tuple[float, float]] = {}  # by segment
     volume_sensitivity: float = 3  # share of the volume lost for each share of price refused
     order_chase_days: int = 3  # days a customer waits for its order to show before it writes again
+    order_error_noticed: float = 0.7  # chance that a customer sees a confirmation differs from what it ordered
 
 
 class Outage(Record):
@@ -122,6 +123,7 @@ class Policy(Record):
     part_safety_days: float = 10
     purchase_review_days: float = 5
     service_interval_factor: float = 1.0  # above 1 postpones preventive maintenance
+    order_mistyped: float = 0.01  # share of customer orders typed into the order book with a mistake
     draft_passed_over: float = 0.1  # share of drafts prepared for them that a planner leaves until the next review
     incoming_detection: float = 0.8  # chance that incoming inspection notices a defective lot
     final_detection: float = 0.997  # share of bad units stopped at end of line

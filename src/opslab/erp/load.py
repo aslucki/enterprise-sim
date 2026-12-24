@@ -133,6 +133,7 @@ class Loader:
             self.erp.ensure("Price List", name, values | {"enabled": 1})
         # Orders from quotations are booked with past dates, long after the quotation has lapsed by the clock.
         selling = {"selling_price_list": self.sales_prices, "allow_sales_order_creation_for_expired_quotation": 1}
+        selling["allow_against_multiple_purchase_orders"] = 1  # a clerk can type one customer order twice
         self.erp.ensure("Selling Settings", "Selling Settings", selling)
         self.erp.ensure("Buying Settings", "Buying Settings", {"buying_price_list": self.purchase_prices})
         # The simulation decides when lines work, so ERPNext must not plan capacity itself.

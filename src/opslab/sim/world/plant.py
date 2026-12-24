@@ -71,6 +71,12 @@ class Plant:
         self.finished[product] -= qty
         return _take(self.finished_lots[product], qty)
 
+    def restock(self, product: str, lots: tuple) -> None:
+        """Goods that come back are the first to leave again."""
+        self.finished[product] += sum(qty for _, qty, _ in lots)
+        for lot in reversed(lots):
+            self.finished_lots[product].appendleft(list(lot))
+
     # What is wrong
 
     def _problem(self, target: str) -> problems.Problem | None:

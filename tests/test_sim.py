@@ -55,8 +55,12 @@ def test_events_are_in_time_order_and_each_case_follows_its_process(run):
         "PO": ["purchase order sent", "goods received", "supplier invoice booked", "supplier paid"],
         "WO": ["work order released", "production started", "production finished"],
     }
+    # An order typed wrong takes more steps than one typed right (tests/test_orders.py).
+    disputed = {
+        e.case for e in events if e.activity in ("customer disputed", "sales order corrected") or "entry" in e.data
+    }
     for case, activities in steps.items():
-        if expected := processes.get(case.split("-")[0]):
+        if case not in disputed and (expected := processes.get(case.split("-")[0])):
             assert activities == expected[: len(activities)], case
 
 

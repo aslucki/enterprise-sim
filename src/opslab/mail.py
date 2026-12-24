@@ -134,6 +134,7 @@ class Correspondence:
         kind = f"{stem} reminder" if data.get("reminder") else stem
         if stem == "order" and data.get("reminder"):
             kind = "reminder"  # the plain order has had this name from the start
+        kind = data.get("dispute", kind)
         voice = self.voices[customer.id]
         product = self.products[data["product"]]
         po = data.get("po") or ("RFQ" if enquiry else "") + self.po(customer.id, case, at)
@@ -275,7 +276,7 @@ class Correspondence:
         """What sales answers an order with: our number for it, the customer's own, and the day it will leave."""
         customer = self.customers[data["customer"]]
         voice = self.voices[customer.id]
-        po = self.po(customer.id, data["case"], data["written"])
+        po = data["po"]
         day = format_date(delivery, voice["dates"])
         body = (
             f"Dear {voice['contact']},\n\nThank you for your order {po}. We have entered it as {number}; the order "

@@ -84,11 +84,13 @@ class Booker:
         if not documents:
             return
         first, case = documents[0], event.case
+        entry = event.data.get("entry", case)  # a second entry for the same order has its own documents
         match event.activity:
             case (
                 "supplier wrote"
                 | "sales order received"
                 | "customer chased"
+                | "customer disputed"
                 | "enquiry received"
                 | "complaint received"
             ):
@@ -99,14 +101,16 @@ class Booker:
                 self.enquiries[case]["quotation"] = first
             case "investment made":
                 self.investments[case] = first
-            case "sales order entered":
-                self.sales[case] = {
+            case "sales order entered" | "sales order corrected":
+                self.sales[entry] = {
                     "order": first,
                     "product": event.data["product"],
                     "po": self.post.writer.po(event.data["customer"], case, event.data["written"]),
                 }
+            case "goods shipped":
+                self.sales[entry]["delivery"] = first
             case "sales invoice issued":
-                self.sales[case]["invoice"] = first
+                self.sales[entry]["invoice"] = first
             case "purchase order sent" | "order received":
                 self.purchases[case] = {"order": first, "supplier": event.data["supplier"]}
                 self.purchases[case]["ordered"] = event.data["quantities"]
@@ -143,6 +147,7 @@ class Booker:
 
     def _book(self, event: Event) -> list[str]:
         books, data, at, case = self.books, event.data, event.time, event.case
+        entry = data.get("entry", case)
         match event.activity:
             case "opening balances":
                 return books.open_company(data["parts"], data["finished"], data["cash_eur"], at)
@@ -177,24 +182,35 @@ class Booker:
                 else:
                     self.post.order_read(self.messages[case, data["written"]])
                 return []
-            case "sales order entered":
+            case "customer disputed":
+                return [self.post.customer_wrote(data | {"po": self.sales[case]["po"]}, case, at)]
+            case "sales order cancelled":
+                books.cancel_sales(self.sales[entry]["order"])
+                return []
+            case "sales order entered" | "sales order corrected":
+                if event.activity == "sales order corrected":
+                    books.cancel_sales(self.sales[entry]["order"])
                 # ERPNext takes no delivery date before the day of entry; an order entered late says today.
                 due = max(data["due"], at.date())
-                po = self.post.writer.po(data["customer"], case, data["written"])
+                first = self.sales.get(case)
+                po = first["po"] if first else self.post.writer.po(data["customer"], case, data["written"])
                 if "quotation" in data:
                     name = books.order_from_quotation(self.enquiries[data["quotation"]]["quotation"], at, due, po)
                 else:
                     name = books.sales_order(data["customer"], data["product"], data["qty"], at, due, data["price"], po)
-                self.post.order_confirmed(data | {"case": case}, name, due, at, books.sales_order_pdf(name))
+                self.post.order_confirmed(data | {"po": po}, name, due, at, books.sales_order_pdf(name))
             case "goods shipped":
-                name = books.deliver(self.sales[case]["order"], data["product"], at)
-                self.post.dispatched(data, self.sales[case]["po"], name, at, books.delivery_note_pdf(name))
+                name = books.deliver(self.sales[entry]["order"], data["product"], at)
+                self.post.dispatched(data, self.sales[entry]["po"], name, at, books.delivery_note_pdf(name))
+            case "goods returned":
+                name = books.return_delivery(self.sales[entry]["delivery"], data["qty"], at)
+                books.close_sales(self.sales[entry]["order"])  # or it would be shipped again
             case "sales invoice issued":
-                sale = self.sales[case]
-                name = books.sales_invoice(sale["order"], data["customer"], sale["product"], at)
+                sale = self.sales[entry]
+                name = books.sales_invoice(sale["order"], data["customer"], sale["product"], at, data.get("qty"))
                 self.post.invoiced(data, sale["po"], name, at, books.sales_invoice_pdf(name))
             case "customer paid":
-                name = books.pay("Sales Invoice", self.sales[case]["invoice"], at)
+                name = books.pay("Sales Invoice", self.sales[entry]["invoice"], at, data.get("short", 0))
 
             case "purchase order sent":
                 name = books.purchase_order(data["supplier"], data["quantities"], at, data.get("price_factor", 1.0))

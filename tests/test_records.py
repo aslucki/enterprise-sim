@@ -9,7 +9,7 @@ import pytest
 from opslab.profile import load
 from opslab.sim.records import Diverged, OrderLine, Procurement, Systems
 from opslab.sim.scenario import load_scenario
-from opslab.sim.world import World
+from opslab.sim.simulation import Simulation
 
 NOW = datetime(2026, 3, 2, 8)
 RECORDS = Procurement({"a": 10.0}, {"a": 4.0}, [OrderLine("PO-1", "a", 500.0, date(2026, 3, 9))])
@@ -17,31 +17,31 @@ FROM = date(2026, 3, 2)
 
 
 class Hand:
-    """The systems as the world keeps them, apart from what someone does to them by hand from March on."""
+    """The systems as the company keeps them, apart from what someone does to them by hand from March on."""
 
-    def __init__(self, world: World):
-        self.world = world
+    def __init__(self, sim: Simulation):
+        self.sim = sim
         self.mail: list[dict] = []  # to suppliers, not yet read
         self.cancelled: set[str] = set()
         self.stock_error: dict[str, float] = {}  # what the records say beyond the goods, by product
 
     def procurement(self, now):
-        return self.world.own_records()
+        return self.sim.books.procurement()
 
     def letters(self, now):
         found, self.mail = self.mail, []
         return found
 
     def finished_stock(self, now):
-        return {p: q + self.stock_error.get(p, 0) for p, q in self.world.finished.items()}
+        return {p: q + self.stock_error.get(p, 0) for p, q in self.sim.world.plant.finished.items()}
 
     def sales(self, now):
-        return {o.id: o.due.isoformat() for o in self.world.sales_orders if o.entered and not o.shipped}
+        return {o.id: o.due.isoformat() for o in self.sim.world.customers.orders if o.entered and not o.shipped}
 
     def open_quantities(self, now, order):
         if order in self.cancelled:
             return {}
-        return {line.part: line.qty for line in self.world.own_records().lines if line.order == order}
+        return {line.part: line.qty for line in self.sim.books.procurement().lines if line.order == order}
 
 
 def company(by_hand=lambda hand: None, **policy):
@@ -49,10 +49,11 @@ def company(by_hand=lambda hand: None, **policy):
     events = []
     chosen = load_scenario("baseline")
     chosen = chosen.model_copy(update={"policy": chosen.policy.model_copy(update=policy)})
-    world = World(load(), 1, events.append, chosen)
-    hand = world.records = Hand(world)
-    world.later(datetime(2026, 3, 2, 7), lambda: by_hand(hand))
-    world.run(date(2026, 6, 30))
+    sim = Simulation(load(), 1, events.append, chosen)
+    hand = Hand(sim)
+    sim.use(hand)
+    sim.kernel.later(datetime(2026, 3, 2, 7), lambda: by_hand(hand))
+    sim.run(date(2026, 6, 30))
     return events
 
 
@@ -61,12 +62,12 @@ def about(events, activity: str, case: str) -> list:
 
 
 def an_order_on_its_way(hand: Hand) -> str:
-    return next(d for d in hand.world.open_deliveries.values() if d.supplier == "S01").order
+    return next(d for d in hand.sim.world.suppliers.open.values() if d.supplier == "S01").order
 
 
 def test_reading_records_nobody_else_wrote_to_changes_nothing():
     alone = []
-    World(load(), 1, alone.append, load_scenario("baseline")).run(date(2026, 6, 30))
+    Simulation(load(), 1, alone.append, load_scenario("baseline")).run(date(2026, 6, 30))
     assert company() == alone
 
 
@@ -105,7 +106,7 @@ def test_a_changed_order_is_delivered_as_changed():
     chosen = {}
 
     def halve(hand: Hand):
-        delivery = hand.world.open_deliveries[an_order_on_its_way(hand)]
+        delivery = hand.sim.world.suppliers.open[an_order_on_its_way(hand)]
         chosen["order"] = delivery.order
         chosen["quantities"] = Counter({p: round(q / 2) for p, q in delivery.quantities.items()})
         lines = {p: [q, 1.0] for p, q in chosen["quantities"].items()}
@@ -132,34 +133,36 @@ def test_an_overdue_order_is_chased_and_the_supplier_answers():
 def test_a_date_changed_in_the_system_changes_what_the_company_does():
     def orders_to_second_suppliers(move_dates_by: int) -> int:
         events = []
-        world = World(load(), 1, events.append, load_scenario("baseline"))
-        hand = world.records = Hand(world)
+        sim = Simulation(load(), 1, events.append, load_scenario("baseline"))
+        hand = Hand(sim)
+        sim.use(hand)
 
         def moved(now):
-            own = world.own_records()
+            own = sim.books.procurement()
             if now.date() < FROM:
                 return own
             later = [replace(x, expected=x.expected + timedelta(days=move_dates_by)) for x in own.lines]
             return replace(own, lines=later)
 
         hand.procurement = moved
-        world.run(date(2026, 5, 15))
+        sim.run(date(2026, 5, 15))
         return sum(e.activity == "purchase order sent" and "price_factor" in e.data for e in events)
 
     assert orders_to_second_suppliers(90) > orders_to_second_suppliers(0)
 
 
 def test_a_line_does_not_start_on_parts_taken_while_it_was_being_serviced():
-    world = World(load(), 1, lambda event: None, load_scenario("baseline"))
+    sim = Simulation(load(), 1, lambda event: None, load_scenario("baseline"))
+    plant = sim.world.plant
 
     def service(line):
         """Meanwhile another line takes everything."""
-        yield world.env.timeout(30)
-        world.part_stock.update(dict.fromkeys(world.part_stock, 0.0))
+        yield sim.kernel.env.timeout(30)
+        plant.part_stock.update(dict.fromkeys(plant.part_stock, 0.0))
 
-    world.service = service
-    world.run(date(2026, 2, 27))
-    assert min(world.part_stock.values()) >= 0
+    plant.service = service
+    sim.run(date(2026, 2, 27))
+    assert min(plant.part_stock.values()) >= 0
 
 
 class Source:
@@ -199,7 +202,7 @@ def shipped_after_march(events):
 
 def test_records_that_promise_goods_the_shelves_lack_make_a_pick_fail_and_nothing_leaves_short():
     def overstate(hand: Hand):
-        hand.stock_error = {p: 10_000_000 for p in hand.world.products}
+        hand.stock_error = {p: 10_000_000 for p in hand.sim.world.plant.finished}
 
     events = company(overstate)
     failed = [e for e in events if e.activity == "pick failed"]
@@ -212,7 +215,7 @@ def test_records_that_promise_goods_the_shelves_lack_make_a_pick_fail_and_nothin
 
 def test_goods_the_records_do_not_show_stay_in_the_warehouse():
     def forget(hand: Hand):
-        hand.stock_error = {p: -10_000_000 for p in hand.world.products}
+        hand.stock_error = {p: -10_000_000 for p in hand.sim.world.plant.finished}
 
     assert not shipped_after_march(company(forget))
     assert shipped_after_march(company())

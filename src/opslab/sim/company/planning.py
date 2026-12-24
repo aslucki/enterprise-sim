@@ -1,0 +1,152 @@
+"""Planning: what will be sold, what to make when, which order a line takes next, when stations are serviced."""
+
+import math
+from collections import Counter
+from datetime import date
+
+from opslab import economics
+from opslab.sim.calendar import working_day_from
+from opslab.sim.company import policy
+from opslab.sim.interface import WorkOrder
+
+LEVEL_WEIGHT = 0.04  # of last week's orders in the sales level: they are too lumpy to follow closely
+SCHEDULE_WEEKS = 12  # published in the forecast
+
+
+class Planning:
+    def __init__(self, company):
+        self.company, self.kernel = company, company.kernel
+        enterprise = self.enterprise = company.enterprise
+        self.products = {p.id: p for p in enterprise.products}
+        self.lines = {line.id: line for line in enterprise.lines}
+        self.segment = {p: c.segment for c in enterprise.customers for p in c.demand}
+        annual = economics.demand(enterprise)
+        working_days = enterprise.company.working_days_per_year
+        self.daily_demand = {p: annual[p] / working_days for p in self.products}
+        self.daily_use = Counter()
+        for product in enterprise.products:
+            for part, qty in product.bom.items():
+                self.daily_use[part] += qty * self.daily_demand[product.id]
+        self.schedule: list[tuple[date, Counter]] = []  # what the company expects in the weeks ahead
+        self.level = dict.fromkeys(self.products, 1.0)  # demand against the plan, as observed
+        self.recent = Counter()  # ordered last week by all but the OEM
+        self.published = None  # the month of the last published forecast
+        self.queue: list[WorkOrder] = []
+
+    # Forecast
+
+    def week_started(self, monday: date) -> None:
+        self._forecast(monday)
+        if monday.month != self.published:
+            self.published = monday.month
+            self._publish_forecast(monday)
+
+    def _forecast(self, monday: date) -> None:
+        """What the company expects each week ahead: the OEM's schedule, and its own guess for everyone else.
+
+        The guess is the sales plan and season, corrected by how much was ordered lately.
+        """
+        season = self.company.season
+        usual = Counter()
+        for customer in self.enterprise.customers:
+            if customer.segment != "oem":
+                for product, annual in customer.demand.items():
+                    usual[product] += annual / 52
+        for product, average in usual.items():
+            ratio = self.recent[product] / (average * season[_previous_week(monday).month - 1])
+            self.level[product] += LEVEL_WEIGHT * (ratio - self.level[product])
+        self.recent.clear()
+
+        self.schedule = []
+        for day, called_off in self.company.customers.schedule_ahead():
+            wanted = Counter()
+            for product, average in usual.items():
+                wanted[product] = average * season[day.month - 1] * self.level[product]
+            for product, qty in called_off:
+                wanted[product] += qty
+            self.schedule.append((day, wanted))
+
+    def _publish_forecast(self, monday: date) -> None:
+        items = [[product, day, round(qty)] for day, wanted in self.schedule[:SCHEDULE_WEEKS]
+                 for product, qty in sorted(wanted.items())]  # fmt: skip
+        self.kernel.later(
+            self.kernel.moment(working_day_from(monday), 8, stream="forecast"),
+            lambda: self.kernel.emit("forecast issued", self.kernel.next_id("FC"), "planning", items=items),
+        )
+
+    def expected_use(self, part: str, working_days: float) -> float:
+        """Average use of a part per working day over the coming days, by what the company expects to sell."""
+        if self.company.policy.planning == "average" or not self.schedule:
+            return self.daily_use[part]
+        weeks = max(1.0, working_days / 5)
+        total = 0.0
+        for i in range(math.ceil(weeks)):
+            _, wanted = self.schedule[min(i, len(self.schedule) - 1)]
+            week = sum(qty * self.products[p].bom.get(part, 0) for p, qty in wanted.items())
+            total += week * min(1.0, weeks - i)
+        # Weekly quantities are a 52nd of a year's demand; holidays make a working week a little more than that.
+        return total / weeks * 52 / self.enterprise.company.working_days_per_year
+
+    # Production
+
+    def safety(self, product: str) -> int:
+        days = self.company.policy.finished_safety_days[self.segment[product]]
+        return round(self.daily_demand[product] * days / 100) * 100
+
+    def _max_lot(self, product: str) -> float:
+        """What the line makes of this product in one day."""
+        p = self.products[product]
+        line = self.lines[p.line]
+        hours = line.shifts * self.enterprise.company.hours_per_shift
+        return hours * 3600 * line.oee / p.cycle_time
+
+    def plan_production(self) -> None:
+        plant = self.company.plant
+        wanted = Counter()
+        for order in self.company.sales.open_orders():
+            wanted[order.product] += order.qty
+        for product in self.products:
+            while True:
+                scheduled = plant.in_production[product] + sum(w.qty for w in self.queue if w.product == product)
+                qty = policy.production_quantity(
+                    wanted[product], self.safety(product), plant.finished[product], scheduled, self._max_lot(product)
+                )
+                if not qty:
+                    break
+                work = WorkOrder(self.kernel.next_id("WO"), product, qty)
+                self.queue.append(work)
+                self.kernel.emit("work order released", work.id, "planning", product=product, qty=qty)
+
+    def _urgency(self, work: WorkOrder) -> tuple:
+        """OEM orders first, then B2B by due date, then stock replenishment."""
+        waiting = [o for o in self.company.sales.open_orders() if o.product == work.product]
+        covered = self.company.plant.finished[work.product] + self.company.plant.in_production[work.product]
+        for order in sorted(waiting, key=lambda o: o.due):
+            covered -= order.qty
+            if covered < 0:
+                return policy.PRIORITY[self.company.sales.segment(order)], order.due, work.id
+        return max(policy.PRIORITY.values()), date.max, work.id
+
+    def queued(self, line_id: str) -> list[WorkOrder]:
+        return [w for w in self.queue if self.products[w.product].line == line_id]
+
+    def next_work(self, ready: list[WorkOrder]) -> WorkOrder:
+        return min(ready, key=self._urgency)
+
+    def work_started(self, work: WorkOrder) -> None:
+        self.queue.remove(work)
+
+    def backlog_days(self, line_id: str) -> float:
+        """Days of work waiting for a line: what a new order would queue behind."""
+        line = self.lines[line_id]
+        seconds = sum(w.qty * self.products[w.product].cycle_time for w in self.queued(line_id))
+        return seconds / 3600 / line.oee / (line.shifts * self.enterprise.company.hours_per_shift)
+
+    # Maintenance
+
+    def service_due(self, station, wear: float) -> bool:
+        return wear >= station.service_every * 60 * self.company.policy.service_interval_factor
+
+
+def _previous_week(monday: date) -> date:
+    return date.fromordinal(monday.toordinal() - 7)

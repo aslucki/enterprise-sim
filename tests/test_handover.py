@@ -7,14 +7,14 @@ from opslab.erp import book
 from opslab.profile import load
 from opslab.sim import handover
 from opslab.sim.handover import Handover
-from opslab.sim.world import World
+from opslab.sim.simulation import Simulation
 
 LAST = datetime(2026, 2, 27).date()
 
 
 def run(handovers=()):
     events = []
-    World(load(), seed=1, emit=events.append, handovers=handovers).run(LAST)
+    Simulation(load(), seed=1, emit=events.append, handovers=handovers).run(LAST)
     return events
 
 
@@ -68,7 +68,7 @@ def test_handovers_are_stored_in_order(tmp_path):
 
 def test_a_run_can_end_within_a_day():
     events = []
-    World(load(), seed=1, emit=events.append).run(LAST, stop=datetime(2026, 2, 27, 9))
+    Simulation(load(), seed=1, emit=events.append).run(LAST, stop=datetime(2026, 2, 27, 9))
 
     assert max(e.time for e in events) < datetime(2026, 2, 27, 9)
 

@@ -4,6 +4,14 @@
 really is. The simulation decides what happens and when;
 ERPNext records each event as it occurs, and the same events are written to a log for analysis.
 
+## World and company
+
+The simulation is in two halves. The [world](../src/opslab/sim/world/) is what the company cannot change by deciding:
+customers, suppliers, its own people, goods and machines. The [company](../src/opslab/sim/company/) is what it decides
+and records. They meet only in [interface.py](../src/opslab/sim/interface.py), and a scenario's `policy` section is the
+company's while the others describe the world. The rules are in
+[ADR 1](adr/0001-world-and-company.md).
+
 ## What happens
 
 | When | Event | Rule |

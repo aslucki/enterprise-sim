@@ -9,7 +9,7 @@ from opslab import rates
 from opslab.chart import erpnext_tree
 from opslab.erp.client import Client, ErpError
 from opslab.profile import Enterprise, tax_category
-from opslab.sim.staff import opening_staff
+from opslab.sim.world.staff import opening_staff
 
 ABBR = "HDS"
 BOOK_CURRENCY = "PLN"

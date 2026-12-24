@@ -4,8 +4,8 @@ from datetime import date
 from math import isnan
 
 from opslab.profile import Enterprise
+from opslab.sim.kernel import START
 from opslab.sim.taxes import CIT_RATE
-from opslab.sim.world import START
 
 SEGMENTS = ("oem", "b2b", "own")
 

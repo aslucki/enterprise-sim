@@ -5,7 +5,7 @@ from datetime import date
 from opslab.profile import load
 from opslab.sim.run import simulate
 from opslab.sim.scenario import load_scenario
-from opslab.sim.staff import opening_staff
+from opslab.sim.world.staff import opening_staff
 
 UNTIL = date(2026, 11, 30)
 

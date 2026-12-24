@@ -82,7 +82,7 @@ def test_only_a_mirrored_lines_production_is_repeated():
     from datetime import datetime
 
     from opslab.mes.mirror import Mirror
-    from opslab.sim.world import Event
+    from opslab.sim.kernel import Event
 
     mirror = Mirror(load())
     mirror.mes = FakeMes()  # already started
@@ -101,7 +101,7 @@ def test_a_mes_that_cannot_follow_is_left_behind_without_stopping_the_books():
 
     from opslab.mes.client import MesError
     from opslab.mes.mirror import Mirror
-    from opslab.sim.world import Event
+    from opslab.sim.kernel import Event
 
     mirror = Mirror(load())
     mirror.mes = FakeMes()

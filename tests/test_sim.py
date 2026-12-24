@@ -9,8 +9,8 @@ from opslab.sim.calendar import easter, is_working_day, schedule
 from opslab.sim.measures import measure
 from opslab.sim.run import Diverged, simulate
 from opslab.sim.scenario import load_scenario
+from opslab.sim.simulation import Simulation
 from opslab.sim.taxes import payroll
-from opslab.sim.world import World
 
 UNTIL = date(2026, 3, 31)
 
@@ -18,9 +18,9 @@ UNTIL = date(2026, 3, 31)
 @pytest.fixture(scope="module")
 def run():
     events = []
-    world = World(load(), seed=1, emit=events.append)
-    world.run(UNTIL)
-    return world, events
+    sim = Simulation(load(), seed=1, emit=events.append)
+    sim.run(UNTIL)
+    return sim, events
 
 
 def test_work_skips_nights_and_weekends():
@@ -93,11 +93,11 @@ def test_one_line_never_works_on_two_orders_at_once(run):
 
 
 def test_stock_never_goes_negative_and_orders_are_on_time(run):
-    world, _ = run
-    assert min(world.part_stock.values()) >= -1e-6
-    assert min(world.finished.values()) >= 0
+    sim, _ = run
+    assert min(sim.world.plant.part_stock.values()) >= -1e-6
+    assert min(sim.world.plant.finished.values()) >= 0
     # An order left in the clerk's mailbox for days starts late and may ship late; the others are on time.
-    due = [o for o in world.sales_orders if o.due <= UNTIL and o.entered and (o.entered - o.sent).days < 1]
+    due = [o for o in sim.world.customers.orders if o.due <= UNTIL and o.entered and (o.entered - o.sent).days < 1]
     assert due and all(o.shipped and o.shipped.date() <= o.due for o in due)
 
 
@@ -139,8 +139,8 @@ def test_disruptions_happen_and_cost_something(years):
 
 def test_disrupted_run_keeps_stock_and_line_time_consistent(years):
     run = years["motor-crisis"]
-    assert min(run.world.part_stock.values()) >= -1e-6
-    assert min(run.world.finished.values()) >= 0
+    assert min(run.sim.world.plant.part_stock.values()) >= -1e-6
+    assert min(run.sim.world.plant.finished.values()) >= 0
     busy: dict[str, list] = {}
     for event in run.events:
         if event.activity == "production finished":
@@ -185,7 +185,7 @@ def test_income_tax_advances_follow_the_profit_so_far(years):
     declared = [e for e in events if e.activity == "income tax advance declared"]
     assert len(declared) == 10
     assert all(e.time.day >= 20 and e.time.month == e.data["month"] + 1 for e in declared)
-    profit = years["baseline"].world.profit
+    profit = years["baseline"].sim.company.finance.profit
     so_far = sum(profit[m] for m in range(1, 11))
     assert sum(e.data["amount"] for e in declared) >= 0.19 * so_far - 1
 
@@ -239,7 +239,7 @@ def test_the_company_runs_on_into_the_next_year(monkeypatch):
     days = (date(2025, 12, 1) + timedelta(days=i) for i in range(600))
     monkeypatch.setattr("opslab.rates.load", lambda *paths: {d: 4.3 for d in days if d.weekday() < 5})
     events = []
-    World(load(), seed=1, emit=events.append).run(date(2027, 2, 26))
+    Simulation(load(), seed=1, emit=events.append).run(date(2027, 2, 26))
     cases = {e.case for e in events}
     assert {"MONTH-2027-01", "VAT-2026-12", "CIT-2026-12", "VAT-2027-01"} <= cases
     assert all(is_working_day(e.time.date()) for e in events if e.activity == "sales order received")

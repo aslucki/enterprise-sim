@@ -119,6 +119,7 @@ An operator's screen for the 3D line with alarms, in FUXA: see [docs/scada.md](d
 | [docs/mail.md](docs/mail.md) | What suppliers write, and where to read it |
 | [docs/experiments.md](docs/experiments.md) | Starting from a chosen day, with ERPNext's clock set to it |
 | [docs/simulation.md](docs/simulation.md) | How the simulation behaves, its event log and limits |
+| [docs/adr/](docs/adr/) | Design decisions that bind later work |
 | [docs/baseline.md](docs/baseline.md) | How the company does today, and what each decision would change |
 | [docs/inspection.md](docs/inspection.md) | Experiment: finding defects in photographs of parts |
 | [infra/erpnext/](infra/erpnext/) | Local ERPNext |

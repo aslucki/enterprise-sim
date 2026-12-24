@@ -5,8 +5,9 @@ from datetime import datetime
 from opslab import clock
 from opslab.erp.actions import Books
 from opslab.mail import Post
+from opslab.sim.company.quality import NCR_SCRAP_SHARE
+from opslab.sim.kernel import Event
 from opslab.sim.records import OrderLine, Procurement
-from opslab.sim.world import NCR_SCRAP_SHARE, Event
 
 
 class Booker:

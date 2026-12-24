@@ -62,9 +62,13 @@ class Staff:
         self.safe = {name for d in enterprise.departments for name in d.technicians}
         self.absence = random.Random(f"{seed}-absence")
         self.leaving = random.Random(f"{seed}-turnover")
+        # The share of each department's work that gets done, as of this week.
+        self.cover = dict.fromkeys(self.departments, 1.0)
 
-    def join(self, name: str, department: str, day: date) -> None:
+    def join(self, name: str, department: str, day: date) -> float:
+        """Someone starts. Returns what finding and taking them on cost."""
         self.people.append(Person(name, department, day))
+        return self.departments[department].annual_cost * self.rules.recruitment_cost
 
     def next_name(self) -> str:
         return next(self.supply)
@@ -113,4 +117,5 @@ class Staff:
             cover[d.id] = min(1.0, at_work * (1 + self.overtime_limit) / needed)
             extra_people = max(0.0, cover[d.id] - filled[d.id]) * needed
             overtime[d.id] = extra_people * d.annual_cost / 52 * OVERTIME_PREMIUM
+        self.cover = cover
         return Week(employed, present, filled, cover, overtime)

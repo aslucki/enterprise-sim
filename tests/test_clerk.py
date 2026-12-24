@@ -3,20 +3,23 @@ from datetime import date, datetime
 from opslab.mail import Correspondence
 from opslab.profile import load
 from opslab.sim.scenario import load_scenario
-from opslab.sim.world import World
+from opslab.sim.simulation import Simulation
 
 
-def run(**policy):
+def run(chase_days: int | None = None, **policy):
+    """`chase_days` is the customers' patience; the rest are the company's rules."""
     events = []
     chosen = load_scenario("baseline")
-    chosen = chosen.model_copy(update={"policy": chosen.policy.model_copy(update=policy)})
-    world = World(load(), 1, events.append, chosen)
-    world.run(date(2026, 3, 31))
-    return world, events
+    update = {"policy": chosen.policy.model_copy(update=policy)}
+    if chase_days:
+        update["sales"] = chosen.sales.model_copy(update={"order_chase_days": chase_days})
+    sim = Simulation(load(), 1, events.append, chosen.model_copy(update=update))
+    sim.run(date(2026, 3, 31))
+    return sim, events
 
 
 def test_an_order_nobody_enters_is_asked_about_by_the_customer_and_then_entered():
-    _, events = run(order_overlooked=1.0, order_late=0.0, order_chase_days=2)
+    _, events = run(order_overlooked=1.0, order_late=0.0, chase_days=2)
     chased = {e.case for e in events if e.activity == "customer chased"}
     entered = {e.case for e in events if e.activity == "sales order entered"}
 
@@ -62,7 +65,7 @@ def test_a_confirmation_names_both_order_numbers_and_the_delivery_day():
 
 
 def test_no_quotation_goes_out_before_the_enquiry_is_entered():
-    _, events = run(order_overlooked=0.5, order_late=0.5, order_chase_days=2)
+    _, events = run(order_overlooked=0.5, order_late=0.5, chase_days=2)
     entered = {e.case: e.time for e in events if e.activity == "enquiry entered"}
     quoted = {e.case: e.time for e in events if e.activity == "quotation sent"}
     asked = {e.case for e in events if e.activity == "enquiry received"}
@@ -112,7 +115,7 @@ def test_a_complaint_is_unknown_to_quality_until_it_is_opened_and_only_then_inve
 
 
 def test_a_complaint_nobody_opens_is_chased_by_the_customer():
-    _, events = run(order_overlooked=1.0, order_late=0.0, order_chase_days=2)
+    _, events = run(order_overlooked=1.0, order_late=0.0, chase_days=2)
 
     assert any(e.activity == "customer chased" and "defective" in e.data for e in events)
 

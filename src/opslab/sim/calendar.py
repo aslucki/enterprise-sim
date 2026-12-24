@@ -64,3 +64,7 @@ def schedule(start: datetime, minutes: float, shifts: int, hours_per_shift: floa
                 remaining -= end - begin
         day += timedelta(days=1)
     return segments
+
+
+def working_days_between(first: date, last: date) -> int:
+    return sum(is_working_day(first + timedelta(days=i)) for i in range(1, (last - first).days + 1))

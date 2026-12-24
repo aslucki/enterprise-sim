@@ -8,10 +8,11 @@ from pathlib import Path
 from opslab.profile import Enterprise
 from opslab.sim import handover
 from opslab.sim.calendar import is_working_day, months
+from opslab.sim.kernel import START, Event
 from opslab.sim.measures import measure, table
 from opslab.sim.records import Diverged, Systems
 from opslab.sim.scenario import Scenario
-from opslab.sim.world import START, Event, World
+from opslab.sim.simulation import Simulation
 
 RUNS = Path(__file__).resolve().parents[3] / "data" / "runs"
 HANDOVERS = "handover.json"
@@ -20,7 +21,7 @@ READINGS = "readings.jsonl"
 
 @dataclass
 class Run:
-    world: World
+    sim: Simulation
     events: list[Event]
     log: Path | None
 
@@ -102,9 +103,9 @@ def simulate(
         log_path = path.parent / READINGS if path else None
         records = Systems(book, log_path, resume, replaying=lambda: len(events) < len(done))
 
-    world = World(enterprise, seed, emit, scenario, handovers, records)
+    sim = Simulation(enterprise, seed, emit, scenario, handovers, records)
     try:
-        world.run(until, stop)
+        sim.run(until, stop)
         if len(events) < len(done):
             raise Diverged(f"ERPNext already holds history after {stop or until}")
         if book and path:
@@ -114,12 +115,12 @@ def simulate(
     finally:
         if file:
             file.close()
-    return Run(world, events, path)
+    return Run(sim, events, path)
 
 
 def report(run: Run, until: date) -> str:
     """Month by month, so that the start-up weeks of a run are visible for what they are."""
-    enterprise = run.world.enterprise
+    enterprise = run.sim.enterprise
     columns = {}
     for year, month, following in months(START):
         first = date(year, month, 1)
@@ -132,9 +133,9 @@ def report(run: Run, until: date) -> str:
     columns["total"] = measure(enterprise, run.events, until)
     days = sum(is_working_day(START + timedelta(days=i)) for i in range((until - START).days + 1))
     lines = ["Line utilization"]
-    for line in run.world.lines.values():
+    for line in run.sim.world.plant.lines.values():
         available = days * line.shifts * enterprise.company.hours_per_shift * 60
-        lines.append(f"  {line.id}   {run.world.busy_minutes[line.id] / available:5.0%}  {line.name}")
+        lines.append(f"  {line.id}   {run.sim.world.plant.busy_minutes[line.id] / available:5.0%}  {line.name}")
     return table(columns) + "\n\n" + "\n".join(lines)
 
 

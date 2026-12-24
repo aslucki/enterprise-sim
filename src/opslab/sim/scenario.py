@@ -1,4 +1,7 @@
-"""What goes wrong in a run, and the rules the company follows. Experiments change these."""
+"""What goes wrong in a run, and the rules the company follows. Experiments change these.
+
+`policy` belongs to the company; every other section describes the world (docs/adr/0001-world-and-company.md).
+"""
 
 from datetime import date
 from pathlib import Path
@@ -30,6 +33,7 @@ class Sales(Record):
     # What contracted customers ask off their price once a year. What is refused partly goes to a competitor.
     price_reduction: dict[str, tuple[float, float]] = {}  # by segment
     volume_sensitivity: float = 3  # share of the volume lost for each share of price refused
+    order_chase_days: int = 3  # days a customer waits for its order to show before it writes again
 
 
 class Outage(Record):
@@ -108,7 +112,6 @@ class Policy(Record):
     order_late: float = 0.1  # share of customer orders left in the mailbox for some days before they are entered
     order_late_days: tuple[int, int] = (1, 3)  # working days
     order_overlooked: float = 0.03  # share never entered until the customer asks
-    order_chase_days: int = 3  # days a customer waits for its order to show before it writes again
     chase_after_days: int = 3  # working days past the date on the order before asking the supplier; 0 for never
     expedite: bool = False  # pay for faster transport when a part is about to run out
     second_source: bool = True  # buy from the dearer second supplier when the first would be too late

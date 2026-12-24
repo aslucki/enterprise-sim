@@ -3,9 +3,9 @@
 from datetime import date
 
 from opslab.profile import load
-from opslab.sim import sales
 from opslab.sim.run import simulate
 from opslab.sim.scenario import load_scenario
+from opslab.sim.world import market as sales
 
 UNTIL = date(2026, 7, 31)
 

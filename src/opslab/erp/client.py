@@ -38,7 +38,13 @@ class Client:
     def __init__(self):
         url, password = _settings()
         self.http = httpx.Client(base_url=url, timeout=600)
-        self._request("POST", "/api/method/login", data={"usr": "Administrator", "pwd": password})
+        self._password = password
+        self.login()
+
+    def login(self) -> None:
+        """Again after ERPNext's clock has moved: it takes a session from before as expired."""
+        self.http.cookies.clear()
+        self._request("POST", "/api/method/login", data={"usr": "Administrator", "pwd": self._password})
 
     def _request(self, method: str, url: str, **kwargs) -> dict:
         response = self.http.request(method, url, **kwargs)

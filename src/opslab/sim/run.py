@@ -41,6 +41,99 @@ def read_log(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines()]
 
 
+class History:
+    """A run that can be taken further a piece at a time, writing its log as it goes.
+
+    `book` records each event elsewhere as it happens. Without `runs` nothing is written to disk. A booked run lives
+    in one place, `runs/erp`, because there is one ERPNext. With `resume` the run is replayed from the start: events
+    already in its log are not booked again, only those after them.
+    """
+
+    def __init__(
+        self,
+        enterprise: Enterprise,
+        seed: int,
+        scenario: Scenario | None = None,
+        book=None,
+        log=print,
+        runs: Path | None = RUNS,
+        resume: bool = False,
+        cutover: dict[str, datetime] | None = None,
+    ):
+        """The folder of a run is named after its first `run`, so it is chosen there."""
+        self.enterprise, self.seed, self.scenario, self.book, self.log = enterprise, seed, scenario, book, log
+        self.runs, self.resume, self.cutover = runs, resume, cutover
+        self.name = scenario.name if scenario else "calm"
+        self.events: list[Event] = []
+        self.sim: Simulation | None = None
+        self.path = self.file = self.month = None
+        self.done: list[dict] = []
+        self.taken_over: dict = {}  # processes no longer done by the company's people, as written in run.json
+
+    def _open(self, until: date) -> None:
+        handovers: list = []
+        if self.runs:
+            folder = self.runs / ("erp" if self.book else f"{self.name}-{until}-seed{self.seed}-no-erp")
+            folder.mkdir(parents=True, exist_ok=True)
+            self.path = folder / "events.jsonl"
+            if self.resume:
+                self.done = read_log(self.path)
+                if (folder / "run.json").exists():
+                    self.taken_over = json.loads((folder / "run.json").read_text()).get("cutover", {})
+                handovers = handover.read(folder / HANDOVERS)
+            elif self.book:
+                (folder / HANDOVERS).unlink(missing_ok=True)
+                (folder / "run.json").write_text(json.dumps({"scenario": self.name, "seed": self.seed}))
+            self.file = self.path.open("a" if self.resume else "w")
+        records = None
+        if hasattr(self.book, "procurement"):
+            log_path = self.path.parent / READINGS if self.path else None
+            records = Systems(self.book, log_path, self.resume, replaying=lambda: len(self.events) < len(self.done))
+        cutover = self.cutover or {p: datetime.fromisoformat(since) for p, since in self.taken_over.items()}
+        self.sim = Simulation(self.enterprise, self.seed, self._emit, self.scenario, handovers, records, cutover)
+
+    def _emit(self, event: Event) -> None:
+        position = len(self.events)
+        self.events.append(event)
+        if position < len(self.done):
+            booked = dict(self.done[position])
+            documents = booked.pop("documents", [])
+            if _record(event) != booked:
+                raise Diverged(
+                    f"replay differs from the booked history at event {position + 1} ({event.time:%Y-%m-%d}): "
+                    "the code, the company definition or the scenario changed. Reset ERPNext and simulate again."
+                )
+            self.book.remember(event, documents)
+            return
+        if self.book and (event.time.year, event.time.month) != self.month:
+            self.month = event.time.year, event.time.month
+            self.log(f"{event.time:%B %Y}")
+        documents = self.book(event) if self.book else []
+        if self.file:
+            record = _record(event) | ({"documents": documents} if documents else {})
+            self.file.write(json.dumps(record) + "\n")
+            self.file.flush()
+
+    def run(self, until: date, stop: datetime | None = None) -> Run:
+        """Go on to the end of `until`, or to `stop`: a moment within that day, normally now."""
+        if self.sim is None:
+            self._open(until)
+        self.sim.run(until, stop)
+        if len(self.events) < len(self.done):
+            raise Diverged(f"ERPNext already holds history after {stop or until}")
+        if self.book and self.path:
+            reached = stop or datetime.combine(until + timedelta(days=1), datetime.min.time())
+            settings = {"scenario": self.name, "seed": self.seed, "reached": reached.isoformat(timespec="seconds")}
+            if self.taken_over:
+                settings["cutover"] = self.taken_over
+            (self.path.parent / "run.json").write_text(json.dumps(settings))
+        return Run(self.sim, self.events, self.path)
+
+    def close(self) -> None:
+        if self.file:
+            self.file.close()
+
+
 def simulate(
     enterprise: Enterprise,
     until: date,
@@ -53,76 +146,12 @@ def simulate(
     stop: datetime | None = None,
     cutover: dict[str, datetime] | None = None,
 ) -> Run:
-    """`book` records each event elsewhere as it happens. Without `runs` nothing is written to disk.
-
-    A booked run lives in one place, `runs/erp`, because there is one ERPNext. With `resume` the same run is
-    replayed from the start: events already in its log are not booked again, only those after them. `stop` ends it
-    at a moment within the last day, normally now.
-    """
-    events: list[Event] = []
-    name = scenario.name if scenario else "calm"
-    path = file = month = None
-    done: list[dict] = []
-    handovers: list = []
-    taken_over: dict = {}  # processes no longer done by the company's people, as written in run.json
-    if runs:
-        folder = runs / ("erp" if book else f"{name}-{until}-seed{seed}-no-erp")
-        folder.mkdir(parents=True, exist_ok=True)
-        path = folder / "events.jsonl"
-        if resume:
-            done = read_log(path)
-            if (folder / "run.json").exists():
-                taken_over = json.loads((folder / "run.json").read_text()).get("cutover", {})
-            handovers = handover.read(folder / HANDOVERS)
-        elif book:
-            (folder / HANDOVERS).unlink(missing_ok=True)
-            (folder / "run.json").write_text(json.dumps({"scenario": name, "seed": seed}))
-        file = path.open("a" if resume else "w")
-
-    def emit(event: Event) -> None:
-        nonlocal month
-        position = len(events)
-        events.append(event)
-        if position < len(done):
-            booked = dict(done[position])
-            documents = booked.pop("documents", [])
-            if _record(event) != booked:
-                raise Diverged(
-                    f"replay differs from the booked history at event {position + 1} ({event.time:%Y-%m-%d}): "
-                    "the code, the company definition or the scenario changed. Reset ERPNext and simulate again."
-                )
-            book.remember(event, documents)
-            return
-        if book and (event.time.year, event.time.month) != month:
-            month = event.time.year, event.time.month
-            log(f"{event.time:%B %Y}")
-        documents = book(event) if book else []
-        if file:
-            record = _record(event) | ({"documents": documents} if documents else {})
-            file.write(json.dumps(record) + "\n")
-            file.flush()
-
-    records = None
-    if hasattr(book, "procurement"):
-        log_path = path.parent / READINGS if path else None
-        records = Systems(book, log_path, resume, replaying=lambda: len(events) < len(done))
-
-    cutover = cutover or {process: datetime.fromisoformat(since) for process, since in taken_over.items()}
-    sim = Simulation(enterprise, seed, emit, scenario, handovers, records, cutover)
+    """One `History` from its start to the end of `until`, or to `stop`."""
+    history = History(enterprise, seed, scenario, book, log, runs, resume, cutover)
     try:
-        sim.run(until, stop)
-        if len(events) < len(done):
-            raise Diverged(f"ERPNext already holds history after {stop or until}")
-        if book and path:
-            reached = stop or datetime.combine(until + timedelta(days=1), datetime.min.time())
-            settings = {"scenario": name, "seed": seed, "reached": reached.isoformat(timespec="seconds")}
-            if taken_over:
-                settings["cutover"] = taken_over
-            (path.parent / "run.json").write_text(json.dumps(settings))
+        return history.run(until, stop)
     finally:
-        if file:
-            file.close()
-    return Run(sim, events, path)
+        history.close()
 
 
 def report(run: Run, until: date) -> str:

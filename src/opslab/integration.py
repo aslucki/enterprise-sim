@@ -14,7 +14,7 @@ from datetime import time as clock_time
 from pathlib import Path
 
 from opslab import mail
-from opslab.advance import FOLDER, advance
+from opslab.advance import FOLDER, Company
 from opslab.erp.client import Client
 from opslab.erp.load import Loader
 from opslab.profile import load
@@ -111,7 +111,8 @@ def live(to: datetime, step: float = 4, run: str = "", pause: float = 0, log=pri
     start = moment = datetime.fromisoformat(_settings()["reached"])
     if to <= start:
         raise ValueError(f"the history already reaches {start}")
-    events = advance(log=log, to=start)[2]  # sets ERPNext's clock
+    company = Company(log)
+    events = company.advance(start)[2]  # sets ERPNext's clock
     environment = os.environ | _environment()
     DATA.mkdir(parents=True, exist_ok=True)
     while moment < to:
@@ -125,7 +126,8 @@ def live(to: datetime, step: float = 4, run: str = "", pause: float = 0, log=pri
         if following.date() != moment.date():
             log(f"{following:%a %d %b}")
         moment = following
-        events = advance(log=log, to=moment)[2]
+        events = company.advance(moment)[2]
+    company.close()
     return report(events, start, moment)
 
 

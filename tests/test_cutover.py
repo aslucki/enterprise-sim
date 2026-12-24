@@ -4,7 +4,7 @@ from datetime import date, datetime
 
 from opslab import integration
 from opslab.profile import load
-from opslab.sim.run import simulate
+from opslab.sim.run import History, simulate
 from opslab.sim.scenario import load_scenario
 from opslab.sim.simulation import Simulation
 
@@ -59,3 +59,15 @@ def test_the_company_stops_again_the_next_working_morning():
     assert integration.next_moment(datetime(2026, 9, 4, 8), 4) == datetime(2026, 9, 4, 12)
     assert integration.next_moment(friday_afternoon, 4) == datetime(2026, 9, 7, 8)
     assert integration.next_moment(datetime(2026, 9, 1), 4) == datetime(2026, 9, 1, 8)
+
+
+def test_a_history_taken_a_few_hours_at_a_time_is_the_same_history():
+    enterprise, scenario = load(), load_scenario("motor-crisis")
+    pieces = History(enterprise, 1, scenario, runs=None)
+    moment = datetime(2026, 1, 1, 8)
+    while moment < datetime(2026, 3, 31, 16):
+        pieces.run(moment.date(), moment)
+        moment = integration.next_moment(moment, 4)
+    whole = simulate(enterprise, date(2026, 3, 31), 1, scenario, runs=None, stop=datetime(2026, 3, 31, 16))
+
+    assert pieces.run(date(2026, 3, 31), datetime(2026, 3, 31, 16)).events == whole.events

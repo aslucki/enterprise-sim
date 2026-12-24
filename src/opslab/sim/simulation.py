@@ -47,13 +47,20 @@ class Simulation:
         self.company.records = records
         self.world.connect(Only(self.company, interface.Company))
         self.company.open()
+        self.started = False
 
     def use(self, records) -> None:
         """Have the company work from these records from now on."""
         self.records = self.company.records = records
 
     def run(self, last_day: date, stop: datetime | None = None) -> None:
-        """Simulate to the end of `last_day`, or to `stop` if that comes first."""
+        """Simulate to the end of `last_day`, or to `stop` if that comes first. Calling it again goes on from there."""
+        if not self.started:
+            self._start()
+            self.started = True
+        self.kernel.run(last_day, stop)
+
+    def _start(self) -> None:
         kernel, world, company = self.kernel, self.world, self.company
         policy = self.scenario.policy
         plant, finance = world.plant, company.finance
@@ -96,7 +103,6 @@ class Simulation:
         kernel.env.process(finance.month_end())
         kernel.env.process(finance.vat_returns())
         kernel.env.process(finance.cit_advances())
-        kernel.run(last_day, stop)
 
     def _deliver_post(self) -> None:
         """Suppliers open what the company sent them."""

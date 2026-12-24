@@ -69,6 +69,9 @@ class Booker:
         cases = {name: case for case, name in self.work.items()}
         return [[cases.get(name, name), *rest] for name, *rest in self.books.work_orders(draft)]
 
+    def being_made(self) -> dict[str, float]:
+        return self.books.being_made()
+
     def open_quantities(self, case: str) -> dict[str, float]:
         name = self.purchases[case]["order"]
         state, lines = self.books.order_state(name)

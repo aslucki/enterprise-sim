@@ -419,6 +419,19 @@ class Books:
             if r["production_item"] in self.products
         )
 
+    def being_made(self) -> dict[str, float]:
+        """Units still to come from work orders already started, by product."""
+        filters = {"company": self.company, "docstatus": 1, "status": ["not in", ["Stopped", "Closed", "Cancelled"]]}
+        fields = ("production_item", "qty", "produced_qty", "process_loss_qty",
+                  "material_transferred_for_manufacturing")  # fmt: skip
+        result: dict[str, float] = {}
+        for r in self.erp.list("Work Order", filters, fields):
+            started = r["material_transferred_for_manufacturing"] or r["produced_qty"]
+            rest = r["qty"] - r["produced_qty"] - r["process_loss_qty"]
+            if started and rest > 1e-6 and r["production_item"] in self.products:
+                result[r["production_item"]] = result.get(r["production_item"], 0) + round(rest)
+        return dict(sorted(result.items()))
+
     def approve(self, work_order: str) -> str:
         self.erp.update("Work Order", work_order, {"docstatus": 1})
         return work_order

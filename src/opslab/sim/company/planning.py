@@ -103,18 +103,21 @@ class Planning:
     def plan_production(self) -> None:
         if not self.company.does("planning.release"):
             return
-        plant = self.company.plant
         wanted = Counter()
         for order in self.company.sales.open_orders():
             wanted[order.product] += order.qty
+        finished = self._finished()
+        scheduled = Counter(self._being_made())
+        for work in self._waiting():
+            scheduled[work.product] += work.qty
         for product in self.products:
             while True:
-                scheduled = plant.in_production[product] + sum(w.qty for w in self._waiting() if w.product == product)
                 qty = policy.production_quantity(
-                    wanted[product], self.safety(product), plant.finished[product], scheduled, self._max_lot(product)
+                    wanted[product], self.safety(product), finished[product], scheduled[product], self._max_lot(product)
                 )
                 if not qty:
                     break
+                scheduled[product] += qty
                 work = WorkOrder(self.kernel.next_id("WO"), product, qty)
                 self.queue.append(work)
                 self.kernel.emit("work order released", work.id, "planning", product=product, qty=qty)
@@ -122,7 +125,7 @@ class Planning:
     def _urgency(self, work: WorkOrder) -> tuple:
         """OEM orders first, then B2B by due date, then stock replenishment."""
         waiting = [o for o in self.company.sales.open_orders() if o.product == work.product]
-        covered = self.company.plant.finished[work.product] + self.company.plant.in_production[work.product]
+        covered = self._finished()[work.product] + self._being_made().get(work.product, 0)
         for order in sorted(waiting, key=lambda o: o.due):
             covered -= order.qty
             if covered < 0:
@@ -141,16 +144,25 @@ class Planning:
             if chance.random() < attention:
                 self.kernel.emit("work order approved", name, "planning", product=product, qty=qty)
 
+    # What the records say there is. Without ERPNext the world's own bookkeeping stands in, as in books.py.
+
+    def _finished(self) -> dict[str, float]:
+        records = self.company.records
+        return Counter(records.finished_stock(self.kernel.now)) if records else self.company.plant.finished
+
+    def _being_made(self) -> dict[str, float]:
+        """Units still to come from work orders already started."""
+        records = self.company.records
+        return records.being_made(self.kernel.now) if records else self.company.plant.in_production
+
     def _waiting(self) -> list[WorkOrder]:
-        """Work orders released and not started. Once part of planning is done from outside, ERPNext says which
-        there are: anyone may have added, changed or cancelled one."""
-        company = self.company
-        handed = not (company.does("planning.release") and company.does("planning.sequence"))
-        if not (handed and company.records):
+        """Work orders released and not started: anyone may have added, changed or cancelled one in ERPNext."""
+        records = self.company.records
+        if not records:
             return self.queue
         return [
             WorkOrder(name, product, qty, datetime.fromisoformat(planned))
-            for name, product, qty, planned in company.records.work_orders(self.kernel.now)
+            for name, product, qty, planned in records.work_orders(self.kernel.now)
         ]
 
     def queued(self, line_id: str) -> list[WorkOrder]:
@@ -163,6 +175,8 @@ class Planning:
         ]
 
     def next_work(self, ready: list[WorkOrder]) -> WorkOrder:
+        if len(ready) == 1:
+            return ready[0]
         if not self.company.does("planning.sequence"):
             return min(ready, key=lambda w: (w.planned or datetime.min, w.id))
         return min(ready, key=self._urgency)

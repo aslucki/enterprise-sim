@@ -33,10 +33,16 @@ class Hand:
         return found
 
     def finished_stock(self, now):
-        return {p: q + self.stock_error.get(p, 0) for p, q in self.sim.world.plant.finished.items()}
+        return {p: max(0, q + self.stock_error.get(p, 0)) for p, q in self.sim.world.plant.finished.items()}
 
     def sales(self, now):
         return {o.id: o.due.isoformat() for o in self.sim.world.customers.orders if o.entered and not o.shipped}
+
+    def work_orders(self, now):
+        return [[w.id, w.product, w.qty, "2026-01-01 00:00:00"] for w in self.sim.company.planning.queue]
+
+    def being_made(self, now):
+        return dict(self.sim.world.plant.in_production)
 
     def open_quantities(self, now, order):
         if order in self.cancelled:

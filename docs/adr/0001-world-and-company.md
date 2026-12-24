@@ -44,7 +44,6 @@ The rules that keep them apart:
 
 Kept so that the split changed no results. Each is to be fixed on its own, with the baseline rewritten.
 
-- Production planning and dispatching see the true stock and work in progress, not the stock records.
 - The sales forecast counts orders that are still unread in the mailbox.
 - The simulated buyer acts on the facts a message was written from, not on its text.
 - A supplier's luck is drawn order by order, so a company that orders differently meets different delays. The same

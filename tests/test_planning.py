@@ -18,8 +18,11 @@ class Systems:
         self.drafts: dict[str, list] = {}
 
     def work_orders(self, now):
-        started = {e for e in self.started}
-        return [[name, *row] for name, row in self.released.items() if name not in started]
+        ours = [[w.id, w.product, w.qty, "2026-01-01 00:00:00"] for w in self.sim.company.planning.queue]
+        return ours + [[name, *row] for name, row in self.released.items() if name not in self.started]
+
+    def being_made(self, now):
+        return dict(self.sim.world.plant.in_production)
 
     def draft_work_orders(self, now):
         return [[name, *row] for name, row in self.drafts.items() if name not in self.released]

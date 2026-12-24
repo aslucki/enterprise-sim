@@ -122,6 +122,7 @@ class Policy(Record):
     part_safety_days: float = 10
     purchase_review_days: float = 5
     service_interval_factor: float = 1.0  # above 1 postpones preventive maintenance
+    draft_passed_over: float = 0.1  # share of drafts prepared for them that a planner leaves until the next review
     incoming_detection: float = 0.8  # chance that incoming inspection notices a defective lot
     final_detection: float = 0.997  # share of bad units stopped at end of line
     corrective_actions: bool = True

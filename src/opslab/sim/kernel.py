@@ -11,7 +11,8 @@ from opslab.sim.calendar import is_working_day
 
 START = date(2026, 1, 1)
 STREAMS = ("timing", "demand", "levels", "forecast", "enquiries", "reviews", "supply", "payments", "quality",
-           "complaints", "actions", "logistics", "mail", "buyer", "clerk", "post")  # fmt: skip
+           "complaints", "actions", "logistics", "mail", "buyer", "clerk", "post",
+           "planner")  # fmt: skip
 
 
 @dataclass

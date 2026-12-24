@@ -23,11 +23,13 @@ from opslab.sim.company import PROCESSES
 from opslab.sim.measures import ROWS, SCALE, measure
 
 DATA = Path(__file__).resolve().parents[2] / "data" / "integration"
-# What the account of each process may do, by ERPNext's standard roles.
+# What each process needs the account to do, by ERPNext's standard roles.
 ROLES = {
-    "purchasing": ("Purchase User", "Purchase Manager", "Purchase Master Manager", "Stock User", "Manufacturing User")
+    "purchasing": ("Purchase User", "Purchase Manager", "Purchase Master Manager", "Stock User", "Manufacturing User"),
+    "planning.release": ("Manufacturing User", "Stock User", "Sales User"),
+    "planning.sequence": ("Manufacturing User", "Stock User", "Sales User"),
 }
-# Measures a change of purchasing can move, and that the event log holds for orders placed from outside too.
+# Measures a change of purchasing or planning can move, and that the event log holds for work done from outside too.
 RESULTS = ("on_time_oem", "on_time_b2b", "on_time_own", "days_late", "penalties", "stock", "waiting_hours",
            "late_deliveries", "short_deliveries")  # fmt: skip
 DAY_STARTS, DAY_ENDS = clock_time(8), clock_time(17)
@@ -51,29 +53,35 @@ def cutover(process: str) -> Path:
     settings = _settings()
     if process in settings.get("cutover", {}):
         raise RuntimeError(f"{process} was handed over on {settings['cutover'][process]}")
+    handed = [*settings.get("cutover", {}), process]
     enterprise, erp = load(), Client()
-    Loader(erp, enterprise, log=lambda _: None).purchasing_master_data()
-    address = enterprise.company.purchasing_email
-    account = address.replace("@", ".integration@")
+    if process == "purchasing":
+        Loader(erp, enterprise, log=lambda _: None).purchasing_master_data()
+    # One account for the solution, whatever it has taken over so far.
+    account = f"integration@{enterprise.company.purchasing_email.split('@')[1]}"
     if not erp.get("User", account):
-        erp.insert("User", {"email": account, "first_name": f"{process.title()} integration", "send_welcome_email": 0})
-    erp.update("User", account, {"roles": [{"role": role} for role in ROLES[process]]})
+        erp.insert("User", {"email": account, "first_name": "Integration", "send_welcome_email": 0})
+    roles = sorted({role for name in handed for role in ROLES[name]})
+    erp.update("User", account, {"roles": [{"role": role} for role in roles]})
     secret = erp.call("frappe.core.doctype.user.user.generate_keys", user=account)["api_secret"]
-    host, imap_port, password = mail._settings()
     values = {
         "ERP_URL": str(erp.http.base_url),
         "ERP_API_KEY": erp.get("User", account)["api_key"],
         "ERP_API_SECRET": secret,
         "ERP_COMPANY": enterprise.company.name,
-        "MAIL_ADDRESS": address,
-        "MAIL_PASSWORD": password,
-        "IMAP_HOST": host,
-        "IMAP_PORT": str(imap_port),
-        "SMTP_HOST": host,
-        "SMTP_PORT": str(mail.smtp_port()),
     }
+    if "purchasing" in handed:
+        host, imap_port, password = mail._settings()
+        values |= {
+            "MAIL_ADDRESS": enterprise.company.purchasing_email,
+            "MAIL_PASSWORD": password,
+            "IMAP_HOST": host,
+            "IMAP_PORT": str(imap_port),
+            "SMTP_HOST": host,
+            "SMTP_PORT": str(mail.smtp_port()),
+        }
     DATA.mkdir(parents=True, exist_ok=True)
-    target = DATA / f"{process}.env"
+    target = DATA / "solution.env"
     target.touch(mode=0o600)
     target.write_text("".join(f"{key}={value}\n" for key, value in values.items()))
     settings.setdefault("cutover", {})[process] = settings["reached"]
@@ -95,11 +103,9 @@ def next_moment(moment: datetime, hours: float) -> datetime:
 
 
 def _environment() -> dict[str, str]:
-    values = {}
-    for process in _settings().get("cutover", {}):
-        lines = (DATA / f"{process}.env").read_text().splitlines()
-        values |= dict(line.split("=", 1) for line in lines)
-    return values
+    if not _settings().get("cutover"):
+        return {}
+    return dict(line.split("=", 1) for line in (DATA / "solution.env").read_text().splitlines())
 
 
 def live(to: datetime, step: float = 4, run: str = "", pause: float = 0, log=print) -> str:

@@ -91,6 +91,9 @@ class Simulation:
         if policy.expedite or policy.second_source:
             kernel.daily(8, company.purchasing.watch_supply)
         kernel.daily(5, company.planning.plan_production)
+        if "planning.release" in company.cutover:
+            for hour in (7, 13):
+                kernel.daily(hour, company.planning.review_drafts, stream="planner")
         # Weekly purchasing; 0 is Monday.
         kernel.daily(9, company.purchasing.purchase, weekday=0)
         for hour in (10, 15):

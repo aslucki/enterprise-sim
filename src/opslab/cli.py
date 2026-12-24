@@ -215,7 +215,7 @@ def main() -> None:
     command = commands.add_parser("advance", help="book in ERPNext what has happened since the last run, up to today")
     command.add_argument("--to", type=datetime.fromisoformat, help='a simulated moment, e.g. "2026-09-02 08:00"')
     command = commands.add_parser("cutover", help="hand a process to a solution from outside (docs/integration.md)")
-    command.add_argument("process", help="purchasing")
+    command.add_argument("process", help="purchasing, planning.release or planning.sequence")
     command = commands.add_parser("live", help="let the company live on, a few hours at a time, beside such a solution")
     command.add_argument("--to", type=datetime.fromisoformat, required=True, help='e.g. "2026-09-30 17:00"')
     command.add_argument("--step", type=float, default=4, help="hours of the office day between stops")

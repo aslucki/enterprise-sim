@@ -2,7 +2,7 @@
 
 import math
 from collections import Counter
-from datetime import date
+from datetime import date, datetime
 
 from opslab import economics
 from opslab.sim.calendar import working_day_from
@@ -101,13 +101,15 @@ class Planning:
         return hours * 3600 * line.oee / p.cycle_time
 
     def plan_production(self) -> None:
+        if not self.company.does("planning.release"):
+            return
         plant = self.company.plant
         wanted = Counter()
         for order in self.company.sales.open_orders():
             wanted[order.product] += order.qty
         for product in self.products:
             while True:
-                scheduled = plant.in_production[product] + sum(w.qty for w in self.queue if w.product == product)
+                scheduled = plant.in_production[product] + sum(w.qty for w in self._waiting() if w.product == product)
                 qty = policy.production_quantity(
                     wanted[product], self.safety(product), plant.finished[product], scheduled, self._max_lot(product)
                 )
@@ -127,19 +129,55 @@ class Planning:
                 return policy.PRIORITY[self.company.sales.segment(order)], order.due, work.id
         return max(policy.PRIORITY.values()), date.max, work.id
 
+    def review_drafts(self) -> None:
+        """With somebody else deciding what to make, the planner goes through the drafts and releases them."""
+        records = self.company.records
+        if self.company.does("planning.release") or not records:
+            return
+        chance = self.kernel.chance["planner"]
+        attention = self.company.people.cover["manufacturing"] * (1 - self.company.policy.draft_passed_over)
+        for name, product, qty, _ in records.draft_work_orders(self.kernel.now):
+            # One passed over is still a draft at the next review.
+            if chance.random() < attention:
+                self.kernel.emit("work order approved", name, "planning", product=product, qty=qty)
+
+    def _waiting(self) -> list[WorkOrder]:
+        """Work orders released and not started. Once part of planning is done from outside, ERPNext says which
+        there are: anyone may have added, changed or cancelled one."""
+        company = self.company
+        handed = not (company.does("planning.release") and company.does("planning.sequence"))
+        if not (handed and company.records):
+            return self.queue
+        return [
+            WorkOrder(name, product, qty, datetime.fromisoformat(planned))
+            for name, product, qty, planned in company.records.work_orders(self.kernel.now)
+        ]
+
     def queued(self, line_id: str) -> list[WorkOrder]:
-        return [w for w in self.queue if self.products[w.product].line == line_id]
+        """What the line may start now."""
+        now = self.kernel.now
+        return [
+            w
+            for w in self._waiting()
+            if self.products[w.product].line == line_id and (w.planned is None or w.planned <= now)
+        ]
 
     def next_work(self, ready: list[WorkOrder]) -> WorkOrder:
+        if not self.company.does("planning.sequence"):
+            return min(ready, key=lambda w: (w.planned or datetime.min, w.id))
         return min(ready, key=self._urgency)
 
     def work_started(self, work: WorkOrder) -> None:
-        self.queue.remove(work)
+        self.queue = [w for w in self.queue if w.id != work.id]
 
     def backlog_days(self, line_id: str) -> float:
         """Days of work waiting for a line: what a new order would queue behind."""
         line = self.lines[line_id]
-        seconds = sum(w.qty * self.products[w.product].cycle_time for w in self.queued(line_id))
+        seconds = sum(
+            w.qty * self.products[w.product].cycle_time
+            for w in self._waiting()
+            if self.products[w.product].line == line_id
+        )
         return seconds / 3600 / line.oee / (line.shifts * self.enterprise.company.hours_per_shift)
 
     # Maintenance

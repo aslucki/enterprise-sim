@@ -15,7 +15,11 @@ from opslab.sim.company.quality import Quality
 from opslab.sim.company.sales import Sales
 
 # The processes an outside solution can take over, and what the company's people then stop doing.
-PROCESSES = {"purchasing": "ordering parts, reading what suppliers write, chasing late orders and covering shortages"}
+PROCESSES = {
+    "purchasing": "ordering parts, reading what suppliers write, chasing late orders and covering shortages",
+    "planning.release": "deciding what to make and how much; they approve draft work orders instead",
+    "planning.sequence": "deciding in which order a line takes its work orders",
+}
 
 
 class Company:

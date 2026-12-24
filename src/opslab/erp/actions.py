@@ -403,6 +403,26 @@ class Books:
             sorted(lines),
         )
 
+    def work_orders(self, draft: bool) -> list[list]:
+        """Work orders nothing has been made of: drafts, or released ones. [name, product, qty, planned start].
+
+        The shop floor works from complete orders only: from stores, through work in progress, into finished goods.
+        """
+        filters = {"company": self.company, "docstatus": 0 if draft else 1, "source_warehouse": STORES,
+                   "wip_warehouse": WIP, "fg_warehouse": FINISHED, "produced_qty": 0,
+                   "material_transferred_for_manufacturing": 0,
+                   "status": ["not in", ["Stopped", "Closed", "Cancelled"]]}  # fmt: skip
+        fields = ("name", "production_item", "qty", "planned_start_date")
+        return sorted(
+            [r["name"], r["production_item"], round(r["qty"]), r["planned_start_date"]]
+            for r in self.erp.list("Work Order", filters, fields)
+            if r["production_item"] in self.products
+        )
+
+    def approve(self, work_order: str) -> str:
+        self.erp.update("Work Order", work_order, {"docstatus": 1})
+        return work_order
+
     def finished_stock(self) -> dict[str, float]:
         """Finished goods in the warehouse, by product."""
         bins = self.erp.list("Bin", {"warehouse": FINISHED}, ("item_code", "actual_qty"))

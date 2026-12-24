@@ -13,30 +13,38 @@ uv run opslab snapshot restore before-crisis     # and back
 
 ## What can be handed over
 
-| Process | What the company's people stop doing |
-|---|---|
-| `purchasing` | Ordering parts, reading what suppliers write, entering new dates, chasing late orders, covering shortages |
+| Process | What the company's people stop doing | What they do instead |
+|---|---|---|
+| `purchasing` | Ordering parts, reading what suppliers write, entering new dates, chasing late orders, covering shortages | |
+| `planning.release` | Deciding what to make and how much | The planner releases draft work orders |
+| `planning.sequence` | Deciding which work order a line takes next | |
 
 Goods are still received and inspected by the warehouse, and supplier invoices booked and paid by finance, from what
-the orders in ERPNext say.
+the orders in ERPNext say. Handing over another process needs the company to see what is done from outside: today it
+reads purchase orders, work orders, sales delivery dates and stock back from ERPNext.
 
-Only purchasing so far. Handing over another process needs the company to see what is done from outside: today it
-reads purchase orders, sales delivery dates and stock back from ERPNext, but not, say, work orders it did not release.
+The planning processes can be handed over one at a time or both:
+
+```bash
+uv run opslab cutover planning.release
+uv run opslab live --to "2026-09-30 17:00" --run "python3 examples/make-to-stock/planning.py"
+```
 
 ## What the solution gets
 
-`cutover` writes `data/integration/purchasing.env`:
+`cutover` writes `data/integration/solution.env`, for one ERPNext account holding the roles of everything handed over:
 
 | Variables | For |
 |---|---|
-| `ERP_URL`, `ERP_API_KEY`, `ERP_API_SECRET`, `ERP_COMPANY` | ERPNext's REST API, as a user with the standard purchasing, stock and manufacturing roles |
-| `MAIL_ADDRESS`, `MAIL_PASSWORD`, `IMAP_HOST`, `IMAP_PORT` | Reading purchasing's mailbox |
-| `SMTP_HOST`, `SMTP_PORT` | Writing to suppliers |
+| `ERP_URL`, `ERP_API_KEY`, `ERP_API_SECRET`, `ERP_COMPANY` | ERPNext's REST API, as a user with standard roles |
+| `MAIL_ADDRESS`, `MAIL_PASSWORD`, `IMAP_HOST`, `IMAP_PORT` | With `purchasing`: reading its mailbox |
+| `SMTP_HOST`, `SMTP_PORT` | With `purchasing`: writing to suppliers |
 
 ERPNext holds the suppliers with their addresses, which parts each sells, lead times, prices, bills of materials, stock,
-open work orders, purchase orders and the sales forecast. Planning rules such as safety stock are the solution's own.
+work orders, purchase orders, sales orders and the sales forecast. Planning rules such as safety stock are the
+solution's own.
 
-## What it has to do to be obeyed
+## What purchasing has to do to be obeyed
 
 - A supplier learns of an order only from mail. Submit the Purchase Order, then mail the supplier with its number
   (`PUR-ORD-2026-00042`) anywhere in the subject or text. A change or cancellation is told the same way.
@@ -45,6 +53,16 @@ open work orders, purchase orders and the sales forecast. Planning rules such as
 - An order needs what the company's own orders have: a warehouse, a delivery date and the supplier's tax template.
   A wrong one is booked as written.
 - A supplier delivers only what it sells.
+
+## What planning has to do to be obeyed
+
+- The shop floor works from submitted Work Orders that take from Stores, go through Work In Progress and end in
+  Finished Goods, and that nothing has been made of yet. Others are not seen.
+- A Work Order left as a draft waits for the planner, who goes through the drafts in the morning and at one o'clock,
+  releases them as they are and passes some over until the next time.
+- A line does not start an order before its planned start date. With `planning.sequence` handed over it takes the
+  ready order with the earliest one; otherwise the company picks by what customers wait for.
+- A line starts an order only when all its parts are in stock. A submitted order can be re-dated or stopped until then.
 
 ## Time
 
@@ -72,5 +90,6 @@ Profit is left out, since a premium paid on an order placed from outside is in E
 ## Limits
 
 - All mailboxes share one password, so the solution could read more than purchasing's. It is not meant to.
+- The planner does not judge a draft: a wrong one is released as written.
 - Express transport cannot be ordered from outside: suppliers read order numbers, not requests.
 - Between stops the company does nothing, so a solution reacts at the earliest at the next stop.

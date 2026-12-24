@@ -65,6 +65,10 @@ class Booker:
     def finished_stock(self) -> dict[str, float]:
         return self.books.finished_stock()
 
+    def work_orders(self, draft: bool) -> list[list]:
+        cases = {name: case for case, name in self.work.items()}
+        return [[cases.get(name, name), *rest] for name, *rest in self.books.work_orders(draft)]
+
     def open_quantities(self, case: str) -> dict[str, float]:
         name = self.purchases[case]["order"]
         state, lines = self.books.order_state(name)
@@ -121,6 +125,8 @@ class Booker:
                 self.purchases[case]["invoice"] = first
             case "work order released":
                 self.work[case] = first
+            case "production started":
+                self.work.setdefault(case, case)
             case "monthly costs booked":
                 self.costs[case] = first
             case "nonconformity opened":
@@ -246,8 +252,11 @@ class Booker:
 
             case "work order released":
                 name = books.release(data["product"], data["qty"], at)
+            # An order released from outside goes by its name in ERPNext.
+            case "work order approved":
+                name = books.approve(case)
             case "production started":
-                name = books.start(self.work[case], data["qty"], at)
+                name = books.start(self.work.setdefault(case, case), data["qty"], at)
             case "production reported":
                 name = books.report(self.work[case], data["qty"], data["scrap"], data["segments"], at)
             case "production finished":

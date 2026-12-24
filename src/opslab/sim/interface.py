@@ -30,6 +30,7 @@ class WorkOrder:
     id: str
     product: str
     qty: int
+    planned: datetime | None = None  # not to be started before; only known where the order was read from ERPNext
 
 
 @dataclass

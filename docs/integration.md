@@ -53,7 +53,7 @@ The company lives from one stop to the next, four hours of an office day apart b
 service that runs on its own needs no `--run`: give `--pause` seconds, and read the moment from `data/integration/now`.
 Dates the program puts on documents and mail should be that moment, not the computer's.
 
-A simulated day takes a minute and a half or so, mostly ERPNext booking and printing the company's documents. The
+A working day took about 40 seconds when measured (early September 2026), mostly ERPNext booking and printing the company's documents. The
 history is replayed once, when `live` starts.
 
 ## Judging it

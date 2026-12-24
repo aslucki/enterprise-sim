@@ -38,6 +38,12 @@ def _settings() -> tuple[str, int, str]:
     return os.environ.get("MAIL_HOST", "127.0.0.1"), int(env.get("MAIL_PORT", "1143")), password
 
 
+def smtp_port() -> int:
+    """Where mail to anyone on this machine is handed in."""
+    lines = ENV_FILE.read_text().splitlines() if ENV_FILE.exists() else []
+    return int(next((line.split("=", 1)[1] for line in lines if line.startswith("SMTP_PORT=")), "1025"))
+
+
 class Correspondence:
     """Turns the facts of a message into the message itself, in the supplier's own words and layout."""
 

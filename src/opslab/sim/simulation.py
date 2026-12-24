@@ -22,6 +22,7 @@ class Simulation:
         scenario: Scenario | None = None,
         handovers: list[Handover] = (),
         records=None,
+        cutover: dict[str, datetime] | None = None,
     ):
         """`records` reads the company's systems, which others can write to; without it the stand-in books do."""
         scenario = scenario or Scenario()
@@ -40,6 +41,7 @@ class Simulation:
             suppliers=Only(self.world.suppliers, interface.Suppliers),
             plant=Only(self.world.plant, interface.Plant),
             people=Only(self.world.people, interface.People),
+            cutover=cutover,
         )
         self.books = self.company.books = Books(enterprise, self.world, self.company)
         self.company.records = records

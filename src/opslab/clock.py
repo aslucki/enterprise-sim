@@ -42,6 +42,13 @@ def _wait() -> None:
             time.sleep(2)
 
 
+def _erp_clocked() -> bool:
+    """Whether the running ERPNext reads the clock file: starting it the ordinary way again leaves the file behind."""
+    result = subprocess.run(["docker", "compose", "ps", "backend", "--format", "{{.Image}}"], cwd=FOLDER,
+                            capture_output=True, text=True)  # fmt: skip
+    return "clock" in result.stdout
+
+
 def mes_running() -> bool:
     """OpenMES is optional: it follows the clock only while its stack is up."""
     if not (MES / ".env").exists():
@@ -94,7 +101,7 @@ def set_to(moment: datetime) -> None:
     offset = f"{int(moment.timestamp() - time.time()):+d}"
     if mes_running():
         _mes_set(offset)
-    already = FILE.exists()
+    already = FILE.exists() and _erp_clocked()
     FILE.parent.mkdir(parents=True, exist_ok=True)
     FILE.write_text(offset)
     if not already:

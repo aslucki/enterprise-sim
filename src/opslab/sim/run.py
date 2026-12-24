@@ -51,6 +51,7 @@ def simulate(
     runs: Path | None = RUNS,
     resume: bool = False,
     stop: datetime | None = None,
+    cutover: dict[str, datetime] | None = None,
 ) -> Run:
     """`book` records each event elsewhere as it happens. Without `runs` nothing is written to disk.
 
@@ -63,12 +64,15 @@ def simulate(
     path = file = month = None
     done: list[dict] = []
     handovers: list = []
+    taken_over: dict = {}  # processes no longer done by the company's people, as written in run.json
     if runs:
         folder = runs / ("erp" if book else f"{name}-{until}-seed{seed}-no-erp")
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / "events.jsonl"
         if resume:
             done = read_log(path)
+            if (folder / "run.json").exists():
+                taken_over = json.loads((folder / "run.json").read_text()).get("cutover", {})
             handovers = handover.read(folder / HANDOVERS)
         elif book:
             (folder / HANDOVERS).unlink(missing_ok=True)
@@ -103,7 +107,8 @@ def simulate(
         log_path = path.parent / READINGS if path else None
         records = Systems(book, log_path, resume, replaying=lambda: len(events) < len(done))
 
-    sim = Simulation(enterprise, seed, emit, scenario, handovers, records)
+    cutover = cutover or {process: datetime.fromisoformat(since) for process, since in taken_over.items()}
+    sim = Simulation(enterprise, seed, emit, scenario, handovers, records, cutover)
     try:
         sim.run(until, stop)
         if len(events) < len(done):
@@ -111,6 +116,8 @@ def simulate(
         if book and path:
             reached = stop or datetime.combine(until + timedelta(days=1), datetime.min.time())
             settings = {"scenario": name, "seed": seed, "reached": reached.isoformat(timespec="seconds")}
+            if taken_over:
+                settings["cutover"] = taken_over
             (path.parent / "run.json").write_text(json.dumps(settings))
     finally:
         if file:

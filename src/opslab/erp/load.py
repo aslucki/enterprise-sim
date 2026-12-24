@@ -61,6 +61,7 @@ class Loader:
             self.customers,
             self.market,
             self.items,
+            self.purchasing_master_data,
             self.lines,
             self.boms,
             self.quality_and_maintenance,
@@ -333,6 +334,23 @@ class Loader:
             }
             self.erp.ensure("Item", product.id, values)
             self._price(product.id, self.sales_prices, product.price)
+
+    def purchasing_master_data(self) -> None:
+        """What a buyer, or a program doing the job, looks up: suppliers' addresses and who sells each part."""
+        for supplier in self.enterprise.suppliers:
+            if not self.erp.list("Contact", {"first_name": supplier.name}):
+                self.erp.insert(
+                    "Contact",
+                    {
+                        "first_name": supplier.name,
+                        "email_ids": [{"email_id": supplier.email, "is_primary": 1}],
+                        "links": [{"link_doctype": "Supplier", "link_name": supplier.name}],
+                    },
+                )
+        names = {s.id: s.name for s in self.enterprise.suppliers}
+        for part in self.enterprise.parts:
+            sellers = [part.supplier] + ([part.second.supplier] if part.second else [])
+            self.erp.ensure("Item", part.id, {"supplier_items": [{"supplier": names[s]} for s in sellers]})
 
     def lines(self) -> None:
         for line in self.enterprise.lines:

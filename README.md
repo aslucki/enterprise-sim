@@ -117,6 +117,7 @@ An operator's screen for the 3D line with alarms, in FUXA: see [docs/scada.md](d
 | [docs/company.md](docs/company.md) | The company and the operating tensions built into it |
 | [docs/processes.md](docs/processes.md) | Core business processes, ownership and measures |
 | [docs/mail.md](docs/mail.md) | What suppliers write, and where to read it |
+| [docs/integration.md](docs/integration.md) | Handing a process to a solution from outside |
 | [docs/experiments.md](docs/experiments.md) | Starting from a chosen day, with ERPNext's clock set to it |
 | [docs/simulation.md](docs/simulation.md) | How the simulation behaves, its event log and limits |
 | [docs/adr/](docs/adr/) | Design decisions that bind later work |

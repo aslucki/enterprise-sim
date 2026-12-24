@@ -20,8 +20,8 @@ from opslab.sim.scenario import load_scenario
 FOLDER = RUNS / "erp"
 
 
-def advance(log=print, to: datetime | None = None) -> tuple[Counter, date]:
-    """What was booked, by activity, and up to which day.
+def advance(log=print, to: datetime | None = None) -> tuple[Counter, date, list]:
+    """What was booked, by activity, up to which day, and every event of the history so far.
 
     Up to now, unless `to` names a simulated moment: then up to it, with ERPNext's clock set there.
     """
@@ -60,4 +60,4 @@ def advance(log=print, to: datetime | None = None) -> tuple[Counter, date]:
         )
     finally:
         mirror.finish(to)
-    return Counter(event.activity for event in run.events[already:]), until
+    return Counter(event.activity for event in run.events[already:]), until, run.events

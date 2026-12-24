@@ -49,4 +49,4 @@ Kept so that the split changed no results. Each is to be fixed on its own, with 
 - The simulated buyer acts on the facts a message was written from, not on its text.
 - A supplier's luck is drawn order by order, so a company that orders differently meets different delays. The same
   holds for other draws made in the order the company acts (rule of thumb for comparisons: use several seeds).
-- There is no interface yet for running a process from outside the simulator's code.
+- Only purchasing can be run from outside the simulator's code ([integration](../integration.md)).

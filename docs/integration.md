@@ -1,0 +1,75 @@
+# Bringing in a solution from outside
+
+A process of the running company can be handed to software that is not part of the simulator. It is integrated the way
+it would be in a real company: it gets an account in ERPNext and the department's mailbox, and it runs as its own
+program, in any language. It does not import the simulator and does not see the event log.
+
+```bash
+uv run opslab snapshot restore before-crisis     # or any saved day
+uv run opslab cutover purchasing                 # from now on the company's people no longer buy
+uv run opslab live --to "2026-10-30 17:00" --run "python3 examples/reorder-point/purchasing.py"
+uv run opslab snapshot restore before-crisis     # and back
+```
+
+## What can be handed over
+
+| Process | What the company's people stop doing |
+|---|---|
+| `purchasing` | Ordering parts, reading what suppliers write, entering new dates, chasing late orders, covering shortages |
+
+Goods are still received and inspected by the warehouse, and supplier invoices booked and paid by finance, from what
+the orders in ERPNext say.
+
+Only purchasing so far. Handing over another process needs the company to see what is done from outside: today it
+reads purchase orders, sales delivery dates and stock back from ERPNext, but not, say, work orders it did not release.
+
+## What the solution gets
+
+`cutover` writes `data/integration/purchasing.env`:
+
+| Variables | For |
+|---|---|
+| `ERP_URL`, `ERP_API_KEY`, `ERP_API_SECRET`, `ERP_COMPANY` | ERPNext's REST API, as a user with the standard purchasing, stock and manufacturing roles |
+| `MAIL_ADDRESS`, `MAIL_PASSWORD`, `IMAP_HOST`, `IMAP_PORT` | Reading purchasing's mailbox |
+| `SMTP_HOST`, `SMTP_PORT` | Writing to suppliers |
+
+ERPNext holds the suppliers with their addresses, which parts each sells, lead times, prices, bills of materials, stock,
+open work orders, purchase orders and the sales forecast. Planning rules such as safety stock are the solution's own.
+
+## What it has to do to be obeyed
+
+- A supplier learns of an order only from mail. Submit the Purchase Order, then mail the supplier with its number
+  (`PUR-ORD-2026-00042`) anywhere in the subject or text. A change or cancellation is told the same way.
+- Suppliers read at noon and in the afternoon of working days, take the order as it then stands in ERPNext and answer
+  with a confirmation. They understand nothing else in the message.
+- An order needs what the company's own orders have: a warehouse, a delivery date and the supplier's tax template.
+  A wrong one is booked as written.
+- A supplier delivers only what it sells.
+
+## Time
+
+The company lives from one stop to the next, four hours of an office day apart by default (`--step`). At each stop
+`--run` is called and waited for, with the simulated moment in `OPSLAB_NOW`, the way a scheduler would call a job. A
+service that runs on its own needs no `--run`: give `--pause` seconds, and read the moment from `data/integration/now`.
+Dates the program puts on documents and mail should be that moment, not the computer's.
+
+A simulated day takes about two minutes, mostly ERPNext booking the company's documents.
+
+## Judging it
+
+`live` ends with what happened to production and delivery in the period. Run the same days without `cutover` to have
+the company's own buyer to compare with:
+
+```bash
+uv run opslab snapshot restore before-crisis
+uv run opslab live --to "2026-10-30 17:00"
+```
+
+Read units produced before the hours lines waited for parts: a line that stops and never starts again reports no hours.
+Profit is left out, since a premium paid on an order placed from outside is in ERPNext's books and not in the log.
+
+## Limits
+
+- All mailboxes share one password, so the solution could read more than purchasing's. It is not meant to.
+- Express transport cannot be ordered from outside: suppliers read order numbers, not requests.
+- Between stops the company does nothing, so a solution reacts at the earliest at the next stop.

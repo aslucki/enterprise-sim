@@ -57,6 +57,8 @@ class Suppliers:
                 self.kernel.emit("order cancelled", delivery.id, "supplier", supplier=supplier)
                 self._write(delivery.id, supplier, "cancellation")
             return
+        # A supplier delivers only what it sells, whatever an order asks for.
+        lines = {part: line for part, line in lines.items() if self._sells(supplier, part)}
         if state != "open" or not lines:
             return
         quantities = {part: round(qty) for part, (qty, _) in lines.items()}
@@ -73,6 +75,10 @@ class Suppliers:
         delivery.quantities, delivery.missing = quantities, {}
         self.kernel.emit("order changed", delivery.id, "supplier", supplier=supplier, quantities=quantities)
         self._confirm(delivery, quantities)
+
+    def _sells(self, supplier: str, part: str) -> bool:
+        goods = self.parts.get(part)
+        return bool(goods) and (goods.supplier == supplier or bool(goods.second) and goods.second.supplier == supplier)
 
     def _accept(self, order: str, supplier_id: str, lines: dict, quantities: dict[str, int]) -> None:
         """An order the simulation did not place: typed into the system and sent by mail."""

@@ -4,6 +4,8 @@ It reaches the world only through what interface.py lists, and does not import i
 docs/adr/0001-world-and-company.md.
 """
 
+from datetime import datetime
+
 from opslab.sim.company.finance import Accounts
 from opslab.sim.company.hr import HumanResources
 from opslab.sim.company.logistics import Logistics
@@ -11,6 +13,9 @@ from opslab.sim.company.planning import Planning
 from opslab.sim.company.purchasing import Purchasing
 from opslab.sim.company.quality import Quality
 from opslab.sim.company.sales import Sales
+
+# The processes an outside solution can take over, and what the company's people then stop doing.
+PROCESSES = {"purchasing": "ordering parts, reading what suppliers write, chasing late orders and covering shortages"}
 
 
 class Company:
@@ -26,10 +31,13 @@ class Company:
         suppliers,
         plant,
         people,
+        cutover: dict[str, datetime] | None = None,
     ):
-        """`season` is what the sales plan expects of each month."""
+        """`season` is what the sales plan expects of each month. `cutover` says from when each process named in it
+        is no longer done here."""
         self.enterprise, self.kernel, self.policy, self.season = enterprise, kernel, policy, season
         self.customers, self.suppliers, self.plant, self.people = customers, suppliers, plant, people
+        self.cutover = cutover or {}
         self.books = None  # stands in for ERPNext
         self.records = None  # reads ERPNext, which others can write to
         self.finance = Accounts(self, opening_cash, overdraft_limit)
@@ -59,6 +67,10 @@ class Company:
         self.final_detection = self.quality.final_detection
         self.stocked = self.finance.scrapped
         self.work_finished = self.quality.work_finished
+
+    def does(self, process: str) -> bool:
+        """Whether the company's own people still run it."""
+        return process not in self.cutover or self.kernel.now < self.cutover[process]
 
     def open(self) -> None:
         """The stock the company has built up before the run starts, by its own rules."""

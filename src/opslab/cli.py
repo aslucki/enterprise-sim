@@ -7,7 +7,21 @@ from pathlib import Path
 
 import httpx
 
-from opslab import baseline, clock, economics, factory, historian, measure, opcua, rates, session, snapshot, trace, up
+from opslab import (
+    baseline,
+    clock,
+    economics,
+    factory,
+    historian,
+    integration,
+    measure,
+    opcua,
+    rates,
+    session,
+    snapshot,
+    trace,
+    up,
+)
 from opslab.advance import FOLDER, advance
 from opslab.erp.actions import Books
 from opslab.erp.book import Booker
@@ -112,7 +126,7 @@ def run_simulation(args) -> None:
 
 
 def catch_up(to: datetime | None = None) -> None:
-    new, until = advance(to=to)
+    new, until, _ = advance(to=to)
     print(f"booked {sum(new.values())} new events up to {until}")
     for activity, count in sorted(new.items()):
         print(f"  {count:5}  {activity}")
@@ -200,6 +214,13 @@ def main() -> None:
     command.add_argument("--no-erp", action="store_true", help="only simulate, without ERPNext (seconds)")
     command = commands.add_parser("advance", help="book in ERPNext what has happened since the last run, up to today")
     command.add_argument("--to", type=datetime.fromisoformat, help='a simulated moment, e.g. "2026-09-02 08:00"')
+    command = commands.add_parser("cutover", help="hand a process to a solution from outside (docs/integration.md)")
+    command.add_argument("process", help="purchasing")
+    command = commands.add_parser("live", help="let the company live on, a few hours at a time, beside such a solution")
+    command.add_argument("--to", type=datetime.fromisoformat, required=True, help='e.g. "2026-09-30 17:00"')
+    command.add_argument("--step", type=float, default=4, help="hours of the office day between stops")
+    command.add_argument("--run", default="", help="a command to call at every stop, like a scheduled job")
+    command.add_argument("--pause", type=float, default=0, help="seconds to wait at every stop")
     command = commands.add_parser("trace", help="follow a sales order from quotation to payment and check the systems")
     command.add_argument("order", nargs="?", help="a sales order such as SO-00474; default: the latest OEM order")
     command = commands.add_parser("snapshot", help="keep the company as it stands, or go back to it")
@@ -351,6 +372,10 @@ def main() -> None:
         try:
             if args.command == "advance":
                 catch_up(args.to)
+            elif args.command == "cutover":
+                print(f"handed over; what the solution needs is in {integration.cutover(args.process)}")
+            elif args.command == "live":
+                print("\n" + integration.live(args.to, args.step, args.run, args.pause))
             elif args.command == "load-erp":
                 Loader(Client(), load()).run()
             else:

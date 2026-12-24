@@ -30,6 +30,8 @@ class Purchasing:
     # Ordering
 
     def purchase(self) -> None:
+        if not self.company.does("purchasing"):
+            return
         records = self.records()
         on_order = Counter(self.held)  # decided by the buyer, not yet in the system
         for line in records.lines:
@@ -83,6 +85,8 @@ class Purchasing:
         due = self.kernel.now.date()
         for _ in range(days if late < rules.mail_late else 0):
             due = working_day_from(due + timedelta(days=1))
+        if not self.company.does("purchasing"):
+            return  # the message stays in the mailbox for whoever does the job now
         self.inbox.append(
             Message(
                 case,
@@ -98,6 +102,8 @@ class Purchasing:
 
     def read_mail(self) -> None:
         """Oldest first, up to the day's limit. A short-handed office gets through less."""
+        if not self.company.does("purchasing"):
+            return
         today = self.kernel.now.date()
         limit = max(1, round(self.company.policy.mail_per_day * self.company.people.cover["procurement"]))
         waiting = [m for m in self.inbox if m.due <= today][: max(0, limit - self.mail_done[today])]
@@ -129,6 +135,8 @@ class Purchasing:
 
     def chase(self) -> None:
         """Ask about orders whose date has passed with nothing received."""
+        if not self.company.does("purchasing"):
+            return
         after, today = self.company.policy.chase_after_days, self.kernel.now.date()
         if not after:
             return
@@ -148,6 +156,8 @@ class Purchasing:
 
     def watch_supply(self) -> None:
         """Every morning: which part would run out before the next delivery of it, and what to do about it."""
+        if not self.company.does("purchasing"):
+            return
         rules, today = self.company.policy, self.kernel.now.date()
         records = self.records()
         for part in self.parts.values():

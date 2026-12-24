@@ -36,6 +36,8 @@ STAGES = {
     "sales order entered": "order",
     "customer disputed": "order",
     "sales order corrected": "order",
+    "sales order approved": "order",
+    "confirmation received": "order",
     "sales order cancelled": "order",
     "goods returned": "ship",
     "work order released": "plan",

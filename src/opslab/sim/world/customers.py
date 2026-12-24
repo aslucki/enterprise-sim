@@ -130,10 +130,29 @@ class Customers:
         """The customer gets a confirmation, and may see that it is not what it ordered."""
         order.entered = order.entered or self.kernel.now
         order.confirmed[entry.id] = entry.qty
-        wrong = (entry.product, entry.due, entry.price) != (order.product, order.due, order.price)
+        # A date that had passed when the order was entered can only have been moved to that day.
+        dated = entry.due == order.due or order.due < entry.due <= self.kernel.now.date()
+        wrong = not dated or (entry.product, entry.price) != (order.product, order.price)
         if wrong or sum(order.confirmed.values()) != order.qty:
             if self.kernel.chance["disputes"].random() < self.scenario.sales.order_error_noticed:
                 self._dispute(order, "correction", entry.id, order.qty)
+
+    def read_confirmation(self, customer: str, po: str, orders: list[list]) -> None:
+        """A confirmation that came as mail, from whoever sent it: the customer looks up what it confirms."""
+        order = self.by_po.get((customer, po))
+        if not order or not orders:
+            return
+        entries = [SalesEntry(n, po, customer, product, round(qty), date.fromisoformat(day), price)
+                   for n, product, qty, day, price in orders]  # fmt: skip
+        names = {e.id for e in entries}
+        for gone in [n for n in order.confirmed if n not in names and n not in order.delivered]:
+            del order.confirmed[gone]
+        new = [e for e in entries if e.id not in order.confirmed]
+        if new:
+            self.kernel.emit("confirmation received", order.id, "customer", customer=customer,
+                             entries=[e.id for e in new])  # fmt: skip
+        for entry in new:
+            self.confirm(order, entry)
 
     def withdraw(self, order: SalesOrder, entry: str) -> None:
         order.confirmed.pop(entry, None)
@@ -279,11 +298,14 @@ class Customers:
         """Goods arrive against one of the customer's orders. What it did not order it sends back; what it keeps
         counts against the supplier's record, and may cost a penalty or come back as a complaint."""
         now = self.kernel.now
-        order = self.by_po[entry.customer, entry.po]
+        order = self.by_po.get((entry.customer, entry.po))
+        if not order:  # nothing was ever ordered under this number
+            return Receipt(entry.id, self.kernel.now.date(), 0, 0, False, tuple(taken))
         accepted = min(entry.qty, order.qty - order.received) if entry.product == order.product else 0
         kept, returned = _split(taken, accepted)
         order.received += accepted
         order.confirmed[entry.id] = accepted
+        order.delivered.add(entry.id)
         complete = accepted > 0 and order.received >= order.qty
         late = max(0, (now.date() - order.due).days) if accepted else 0
         if complete:

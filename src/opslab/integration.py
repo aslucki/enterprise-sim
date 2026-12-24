@@ -28,6 +28,7 @@ ROLES = {
     "purchasing": ("Purchase User", "Purchase Manager", "Purchase Master Manager", "Stock User", "Manufacturing User"),
     "planning.release": ("Manufacturing User", "Stock User", "Sales User"),
     "planning.sequence": ("Manufacturing User", "Stock User", "Sales User"),
+    "sales.orders": ("Sales User", "Sales Manager", "Stock User"),
 }
 # Measures a change of purchasing or planning can move, and that the event log holds for work done from outside too.
 RESULTS = ("on_time_oem", "on_time_b2b", "on_time_own", "days_late", "penalties", "stock", "waiting_hours",
@@ -70,10 +71,14 @@ def cutover(process: str) -> Path:
         "ERP_API_SECRET": secret,
         "ERP_COMPANY": enterprise.company.name,
     }
+    mailboxes = {}
     if "purchasing" in handed:
+        mailboxes["MAIL_ADDRESS"] = enterprise.company.purchasing_email
+    if "sales.orders" in handed:
+        mailboxes["SALES_MAIL_ADDRESS"] = enterprise.company.sales_email
+    if mailboxes:
         host, imap_port, password = mail._settings()
-        values |= {
-            "MAIL_ADDRESS": enterprise.company.purchasing_email,
+        values |= mailboxes | {
             "MAIL_PASSWORD": password,
             "IMAP_HOST": host,
             "IMAP_PORT": str(imap_port),

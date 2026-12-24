@@ -23,6 +23,7 @@ ENV_FILE = Path(__file__).resolve().parents[2] / "infra" / "mail" / ".env"
 TEXTS = Path(__file__).with_name("texts.yaml")
 ZONE = ZoneInfo("Europe/Warsaw")
 ORDER_NUMBER = re.compile(r"PUR-ORD-\d{4}-\d{5}(?:-\d+)?")  # the suffix marks an amended order
+CUSTOMER_NUMBER = re.compile(r"(?<![\w-])\d{4}-\d{5}(?![\w-])")  # sim.interface.po_number
 
 
 class MailError(RuntimeError):
@@ -425,6 +426,16 @@ class Post:
                 body = message.get_body(("plain", "html"))
                 text = f"{message['Subject']}\n{body.get_content() if body else ''}"
                 found += [(supplier, order) for order in dict.fromkeys(ORDER_NUMBER.findall(text))]
+        return found
+
+    def confirmations(self, until: datetime) -> list[tuple[str, str]]:
+        """(customer, their order number) for every number the unread mail to a customer speaks of."""
+        found = []
+        for customer, mailbox in self.customers.items():
+            for message in mailbox.unread(until):
+                body = message.get_body(("plain", "html"))
+                text = f"{message['Subject']}\n{body.get_content() if body else ''}"
+                found += [(customer, po) for po in dict.fromkeys(CUSTOMER_NUMBER.findall(text))]
         return found
 
     def read(self, message_id: str) -> None:

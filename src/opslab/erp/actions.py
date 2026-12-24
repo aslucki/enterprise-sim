@@ -465,15 +465,28 @@ class Books:
 
     def open_sales(self) -> list[tuple[str, list]]:
         """Sales orders still to leave: [delivery date, customer, their number, product, quantity left, price]."""
+        found = self._sales({"docstatus": 1, "per_delivered": ["<", 100]})
+        return [(name, [day, who, po, product, qty, price]) for name, _, who, po, product, qty, day, price in found]
+
+    def sales_documents(self) -> list[list]:
+        """The same with drafts: [order, docstatus, customer, their number, product, quantity, date, price]."""
+        return self._sales({"docstatus": ["<", 2], "per_delivered": ["<", 100]})
+
+    def sales_under(self, customer: str, po: str) -> list[list]:
+        """What is on order, delivered or not, under one of a customer's numbers: [order, product, quantity, delivery
+        date, price]."""
+        found = self._sales({"docstatus": 1, "po_no": po, "customer": self.customers[customer].name}, closed=True)
+        return [[name, product, qty, day, price] for name, _, _, _, product, qty, day, price in found]
+
+    def _sales(self, filters: dict, closed: bool = False) -> list[list]:
+        """`closed` counts whole quantities and takes in orders nothing more will happen to."""
+        ignored = ["Cancelled"] if closed else ["Closed", "Cancelled", "On Hold", "Completed"]
         rows = self.erp.list(
             "Sales Order",
-            {
-                "docstatus": 1,
-                "status": ["not in", ["Closed", "Cancelled", "On Hold", "Completed"]],
-                "per_delivered": ["<", 100],
-            },
+            filters | {"status": ["not in", ignored]},
             (
                 "name",
+                "docstatus",
                 "delivery_date",
                 "customer",
                 "po_no",
@@ -486,12 +499,22 @@ class Books:
         customers = {party.name: key for key, party in self.customers.items()}
         found = {}
         for r in rows:  # one row for each line; an order of the company's own has one
-            left = round(r["qty"] - r["delivered_qty"], 6)
-            if left > 0 and r["customer"] in customers and r["item_code"] in self.products:
-                who = customers[r["customer"]]
-                line = [r["delivery_date"], who, r["po_no"] or "", r["item_code"], left, r["rate"]]
+            qty = round(r["qty"] if closed else r["qty"] - r["delivered_qty"], 6)
+            if qty > 0 and r["customer"] in customers and r["item_code"] in self.products:
+                line = [r["docstatus"], customers[r["customer"]], r["po_no"] or "", r["item_code"], qty,
+                        r["delivery_date"], r["rate"]]  # fmt: skip
                 found.setdefault(r["name"], line)
-        return sorted(found.items())
+        return [[name, *line] for name, line in sorted(found.items())]
+
+    def approve_sales(
+        self, name: str, at: datetime, product: str = "", qty: int = 0, due: date | None = None, price: float = 0
+    ) -> None:
+        """Submit a draft, corrected first where values are given."""
+        if product:
+            line = {"item_code": product, "qty": qty, "rate": price, "warehouse": FINISHED,
+                    "delivery_date": due.isoformat()}  # fmt: skip
+            self.erp.update("Sales Order", name, {"delivery_date": due.isoformat(), "items": [line]})
+        self.erp.update("Sales Order", name, {"docstatus": 1})
 
     def delivery_note_pdf(self, name: str) -> bytes:
         return self.erp.pdf("Delivery Note", name)

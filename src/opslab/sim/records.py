@@ -42,7 +42,8 @@ class Systems:
     """The company's systems as the world meets them, read from somewhere that others can write to.
 
     Each reading is written down, and a replay gets back what was read the first time. `source` provides
-    `procurement()`, `letters(until)`, `order_book()`, `finished_stock()`, `open_quantities(order)`,
+    `procurement()`, `letters(until)`, `order_book()`,
+    `sales_documents()`, `confirmations(until)`, `finished_stock()`, `open_quantities(order)`,
     `work_orders(draft)` and `being_made()`.
     """
 
@@ -83,6 +84,16 @@ class Systems:
         """The orders customers wait for, as the order book has them: by order, [day it is to leave, customer, their
         number, product, quantity left, price]."""
         return self._read(now, "sales", lambda: self.source.order_book())
+
+    def sales_documents(self, now: datetime) -> list[list]:
+        """Sales orders still to leave, drafts included, as someone other than the clerk may have made them:
+        [order, docstatus, customer, their number, product, quantity, delivery date, price]."""
+        return self._read(now, "sales documents", lambda: self.source.sales_documents())
+
+    def confirmations(self, now: datetime) -> list[dict]:
+        """What customers find in their mail from the company: for each of their numbers it speaks of, the orders
+        ERPNext holds under it."""
+        return self._read(now, "confirmations", lambda: self.source.confirmations(now))
 
     def finished_stock(self, now: datetime) -> dict[str, float]:
         """Finished goods by product, as the warehouse's stock records have them."""

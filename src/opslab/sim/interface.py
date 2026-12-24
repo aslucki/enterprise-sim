@@ -24,6 +24,7 @@ class SalesOrder:
     entered: datetime | None = None  # when the customer got it confirmed; until then it only exists for the customer
     received: int = 0  # units it has accepted so far
     confirmed: dict[str, int] = field(default_factory=dict)  # units each of the company's entries stands for
+    delivered: set[str] = field(default_factory=set)  # entries goods have already come against
     chased: date | None = None
 
 

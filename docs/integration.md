@@ -18,10 +18,11 @@ uv run opslab snapshot restore before-crisis     # and back
 | `purchasing` | Ordering parts, reading what suppliers write, entering new dates, chasing late orders, covering shortages | |
 | `planning.release` | Deciding what to make and how much | The planner releases draft work orders |
 | `planning.sequence` | Deciding which work order a line takes next | |
+| `sales.orders` | Reading customers' orders, entering and confirming them, handling what customers say is wrong | The sales clerk approves draft sales orders; enquiries stay with the clerk |
 
 Goods are still received and inspected by the warehouse, and supplier invoices booked and paid by finance, from what
 the orders in ERPNext say. Handing over another process needs the company to see what is done from outside: today it
-reads purchase orders, work orders, sales delivery dates and stock back from ERPNext.
+reads purchase orders, work orders, sales orders and stock back from ERPNext.
 
 The planning processes can be handed over one at a time or both:
 
@@ -37,8 +38,9 @@ uv run opslab live --to "2026-09-30 17:00" --run "python3 examples/make-to-stock
 | Variables | For |
 |---|---|
 | `ERP_URL`, `ERP_API_KEY`, `ERP_API_SECRET`, `ERP_COMPANY` | ERPNext's REST API, as a user with standard roles |
-| `MAIL_ADDRESS`, `MAIL_PASSWORD`, `IMAP_HOST`, `IMAP_PORT` | With `purchasing`: reading its mailbox |
-| `SMTP_HOST`, `SMTP_PORT` | With `purchasing`: writing to suppliers |
+| `MAIL_ADDRESS` | With `purchasing`: its mailbox |
+| `SALES_MAIL_ADDRESS` | With `sales.orders`: the sales mailbox |
+| `MAIL_PASSWORD`, `IMAP_HOST`, `IMAP_PORT`, `SMTP_HOST`, `SMTP_PORT` | With either: reading and writing mail |
 
 ERPNext holds the suppliers with their addresses, which parts each sells, lead times, prices, bills of materials, stock,
 work orders, purchase orders, sales orders and the sales forecast. Planning rules such as safety stock are the
@@ -63,6 +65,25 @@ solution's own.
 - A line does not start an order before its planned start date. With `planning.sequence` handed over it takes the
   ready order with the earliest one; otherwise the company picks by what customers wait for.
 - A line starts an order only when all its parts are in stock. A submitted order can be re-dated or stopped until then.
+
+## What order entry has to do to be obeyed
+
+```bash
+uv run opslab cutover sales.orders
+uv run opslab live --to "2026-09-30 17:00" --run "python3 examples/order-entry/orders.py"
+```
+
+- Orders arrive as mail to sales, the order itself as a PDF laid out the customer's way. Enquiries come to the same
+  mailbox and are the clerk's: leave them unread.
+- The company knows an order from a submitted Sales Order with the customer's number in `po_no`, a delivery date, the
+  Finished Goods warehouse and the customer's tax template. It takes new ones into its order book in the morning and
+  early in the afternoon. What the order says is what is planned, shipped and invoiced, right or wrong.
+- A draft waits for the clerk, who approves drafts at the same hours, passes some over until the next time and catches
+  most that differ from what the customer sent (`draft_error_caught`), correcting them.
+- A customer learns that its order is in only from mail that names its number. It then looks at the Sales Orders under
+  that number: one that differs from what it ordered may be disputed, and without a confirmation it writes again.
+- ERPNext takes no delivery date before the day of entry. An order entered late says that day.
+- A delivery that falls short, or a wrong product, is answered by a mail; the rest has to be ordered anew in ERPNext.
 
 ## Time
 
@@ -91,5 +112,6 @@ Profit is left out, since a premium paid on an order placed from outside is in E
 
 - All mailboxes share one password, so the solution could read more than purchasing's. It is not meant to.
 - The planner does not judge a draft: a wrong one is released as written.
+- The example for order entry does not handle a delivery that fell short, and reads only the orders' own PDF layouts.
 - Express transport cannot be ordered from outside: suppliers read order numbers, not requests.
 - Between stops the company does nothing, so a solution reacts at the earliest at the next stop.

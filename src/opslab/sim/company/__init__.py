@@ -19,6 +19,7 @@ PROCESSES = {
     "purchasing": "ordering parts, reading what suppliers write, chasing late orders and covering shortages",
     "planning.release": "deciding what to make and how much; they approve draft work orders instead",
     "planning.sequence": "deciding in which order a line takes its work orders",
+    "sales.orders": "reading customers' orders, entering and confirming them; they approve draft sales orders instead",
 }
 
 

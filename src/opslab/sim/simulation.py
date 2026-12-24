@@ -81,6 +81,11 @@ class Simulation:
         for hour in (9, 14):
             kernel.daily(hour, company.sales.read_orders)
         kernel.daily(12, world.customers.chase)
+        if "sales.orders" in company.cutover:
+            for hour in (9, 14):
+                kernel.daily(hour, company.sales.take_in, stream="intake")
+            for hour in (12, 16):
+                kernel.daily(hour, self._deliver_confirmations, stream="confirmations")
         for hour in (10, 15):
             kernel.daily(hour, company.quality.read_complaints)
         if self.records:
@@ -106,6 +111,13 @@ class Simulation:
         kernel.env.process(finance.month_end())
         kernel.env.process(finance.vat_returns())
         kernel.env.process(finance.cit_advances())
+
+    def _deliver_confirmations(self) -> None:
+        """Customers open what was sent to them in answer to their orders."""
+        if self.company.does("sales.orders") or not self.records:
+            return
+        for confirmation in self.records.confirmations(self.kernel.now):
+            self.world.customers.read_confirmation(**confirmation)
 
     def _deliver_post(self) -> None:
         """Suppliers open what the company sent them."""

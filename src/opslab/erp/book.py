@@ -62,6 +62,24 @@ class Booker:
         names = {sale["order"]: case for case, sale in self.sales.items()}
         return {names[name]: line for name, line in self.books.open_sales() if name in names}
 
+    def sales_documents(self) -> list[list]:
+        names = self._entry_names()
+        return [[names.get(name, name), *line] for name, *line in self.books.sales_documents()]
+
+    def confirmations(self, until: datetime) -> list[dict]:
+        names = self._entry_names()
+        return [
+            {
+                "customer": customer,
+                "po": po,
+                "orders": [[names.get(name, name), *line] for name, *line in self.books.sales_under(customer, po)],
+            }
+            for customer, po in self.post.confirmations(datetime.max if clock.current() else until)
+        ]
+
+    def _entry_names(self) -> dict[str, str]:
+        return {sale["order"]: entry for entry, sale in self.sales.items()}
+
     def finished_stock(self) -> dict[str, float]:
         return self.books.finished_stock()
 
@@ -102,10 +120,13 @@ class Booker:
             case "investment made":
                 self.investments[case] = first
             case "sales order entered" | "sales order corrected":
+                po = event.data.get("po")
                 self.sales[entry] = {
                     "order": first,
                     "product": event.data["product"],
-                    "po": self.post.writer.po(event.data["customer"], case, event.data["written"]),
+                    "po": po
+                    if po is not None
+                    else self.post.writer.po(event.data["customer"], case, event.data["written"]),
                 }
             case "goods shipped":
                 self.sales[entry]["delivery"] = first
@@ -187,7 +208,15 @@ class Booker:
             case "sales order cancelled":
                 books.cancel_sales(self.sales[entry]["order"])
                 return []
+            case "sales order approved":
+                changed = {k: data[k] for k in ("product", "qty", "due", "price") if k in data}
+                books.approve_sales(data["order"], at, **changed)
+                return []
+            case "confirmation received":
+                return []
             case "sales order entered" | "sales order corrected":
+                if "order" in data:
+                    return [data["order"]]  # it is in ERPNext already
                 if event.activity == "sales order corrected":
                     books.cancel_sales(self.sales[entry]["order"])
                 # ERPNext takes no delivery date before the day of entry; an order entered late says today.

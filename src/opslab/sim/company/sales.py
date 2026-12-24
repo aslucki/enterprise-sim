@@ -63,6 +63,8 @@ class Sales:
         waiting = [m for m in self.orders_inbox if m.due <= today]
         for mail in waiting:
             self.orders_inbox.remove(mail)
+        if not self.company.does("sales.orders"):
+            waiting = [m for m in waiting if m.enquiry]  # orders are somebody else's to read
         if waiting:
             self.kernel.env.process(self._handle(waiting))
 
@@ -164,6 +166,45 @@ class Sales:
                 self.company.customers.withdraw(order, message.entry)
                 data = {"entry": message.entry} if message.entry != order.id else {}
                 self.kernel.emit("sales order cancelled", order.id, "sales", **data)
+
+    # Orders made by somebody else
+
+    def take_in(self) -> None:
+        """With orders entered from outside, the clerk approves the drafts and the order book takes in what is new."""
+        records = self.company.records
+        if self.company.does("sales.orders") or not records:
+            return
+        asked = {(o.customer, po_number(o.customer, o.id, o.sent)): o for o in self.mailed.values()}
+        chance, rules = self.kernel.chance["intake"], self.company.policy
+        attention = self.company.people.cover["sales"] * (1 - rules.draft_passed_over)
+        for name, docstatus, customer, po, product, qty, day, price in records.sales_documents(self.kernel.now):
+            if name in self.entered:
+                continue
+            order = asked.get((customer, po))
+            due = date.fromisoformat(day)
+            if not docstatus:
+                # One passed over is still a draft at the next review.
+                if chance.random() >= attention:
+                    continue
+                data = {"order": name}
+                wanted = order and (order.product, order.qty, max(order.due, self.kernel.now.date()), order.price)
+                if wanted != (product, qty, due, price) and chance.random() < rules.draft_error_caught:
+                    if not order:
+                        continue  # nothing was asked for under this number: it stays a draft
+                    product, qty, due, price = wanted
+                    data |= {"product": product, "qty": qty, "due": due, "price": price}
+                self.kernel.emit("sales order approved", order.id if order else name, "sales", **data)
+            case = order.id if order else name
+            number = self._next_number(order) if order and order.id in self.entries else case
+            entry = SalesEntry(number, po, customer, product, round(qty), due, price)
+            self.entries.setdefault(case, []).append(number)
+            self.entered[number] = entry
+            insort(self.book, entry, key=lambda o: o.id)
+            data = {"customer": customer, "product": product, "qty": entry.qty, "due": due, "price": price,
+                    "order": name, "po": po}  # fmt: skip
+            if number != case:
+                data["entry"] = number
+            self.kernel.emit("sales order entered", case, "sales", **data)
 
     # The order book
 

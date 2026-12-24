@@ -57,10 +57,10 @@ class Booker:
                 letters.append({"order": cases.get(name, name), "supplier": supplier, "state": state, "lines": lines})
         return letters
 
-    def order_book(self) -> dict[str, str]:
-        """The order book: for each open order, by the simulation's name for it, the day it is to leave."""
+    def order_book(self) -> dict[str, list]:
+        """The order book: each open order's line, by the simulation's name for the order."""
         names = {sale["order"]: case for case, sale in self.sales.items()}
-        return {names[name]: day for name, day in self.books.open_sales() if name in names}
+        return {names[name]: line for name, line in self.books.open_sales() if name in names}
 
     def finished_stock(self) -> dict[str, float]:
         return self.books.finished_stock()
@@ -180,10 +180,11 @@ class Booker:
             case "sales order entered":
                 # ERPNext takes no delivery date before the day of entry; an order entered late says today.
                 due = max(data["due"], at.date())
+                po = self.post.writer.po(data["customer"], case, data["written"])
                 if "quotation" in data:
-                    name = books.order_from_quotation(self.enquiries[data["quotation"]]["quotation"], at, due)
+                    name = books.order_from_quotation(self.enquiries[data["quotation"]]["quotation"], at, due, po)
                 else:
-                    name = books.sales_order(data["customer"], data["product"], data["qty"], at, due, data["price"])
+                    name = books.sales_order(data["customer"], data["product"], data["qty"], at, due, data["price"], po)
                 self.post.order_confirmed(data | {"case": case}, name, due, at, books.sales_order_pdf(name))
             case "goods shipped":
                 name = books.deliver(self.sales[case]["order"], data["product"], at)

@@ -37,7 +37,11 @@ class Systems:
         return dict(self.sim.world.plant.finished)
 
     def sales(self, now):
-        return {o.id: o.due.isoformat() for o in self.sim.world.customers.orders if o.entered and not o.shipped}
+        return {
+            o.id: [o.due.isoformat(), o.customer, o.po, o.product, o.qty, o.price]
+            for o in self.sim.company.sales.book
+            if not o.shipped
+        }
 
     def open_quantities(self, now, order):
         return {line.part: line.qty for line in self.sim.books.procurement().lines if line.order == order}

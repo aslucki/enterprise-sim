@@ -17,6 +17,7 @@ import yaml
 
 from opslab.documents import Document, Line, format_date, format_number, render
 from opslab.profile import Enterprise
+from opslab.sim.interface import po_number
 
 ENV_FILE = Path(__file__).resolve().parents[2] / "infra" / "mail" / ".env"
 TEXTS = Path(__file__).with_name("texts.yaml")
@@ -237,8 +238,8 @@ class Correspondence:
         return message
 
     def po(self, customer: str, case: str, written: datetime | str) -> str:
-        """The customer's own number for an order: the year it was written and our number's tail."""
-        return f"{customer[1:]}{_as_date(written):%y}-{case[-5:]}"
+        """The customer's own number for an order."""
+        return po_number(customer, case, _as_date(written))
 
     def dispatch(self, data: dict, po: str, note: str, at: datetime) -> EmailMessage:
         """The dispatch advice, with the delivery note as ERPNext prints it attached by the caller."""

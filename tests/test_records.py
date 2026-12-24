@@ -36,7 +36,11 @@ class Hand:
         return {p: max(0, q + self.stock_error.get(p, 0)) for p, q in self.sim.world.plant.finished.items()}
 
     def sales(self, now):
-        return {o.id: o.due.isoformat() for o in self.sim.world.customers.orders if o.entered and not o.shipped}
+        return {
+            o.id: [o.due.isoformat(), o.customer, o.po, o.product, o.qty, o.price]
+            for o in self.sim.company.sales.book
+            if not o.shipped
+        }
 
     def work_orders(self, now):
         return [[w.id, w.product, w.qty, "2026-01-01 00:00:00"] for w in self.sim.company.planning.queue]
@@ -225,3 +229,18 @@ def test_goods_the_records_do_not_show_stay_in_the_warehouse():
 
     assert not shipped_after_march(company(forget))
     assert shipped_after_march(company())
+
+
+def test_the_warehouse_ships_what_the_order_book_says_not_what_the_customer_asked_for():
+    """Somebody halves the quantity on every order in the books."""
+
+    def mistype(hand: Hand):
+        book = hand.sales
+        hand.sales = lambda now: {name: [*line[:4], round(line[4] / 2), line[5]] for name, line in book(now).items()}
+
+    ordered = {e.case: e.data["qty"] for e in company() if e.activity == "sales order received"}
+    events = company(mistype)
+    shipped = [e for e in shipped_after_march(events) if e.case in ordered]
+
+    assert shipped
+    assert all(e.data["qty"] == round(ordered[e.case] / 2) for e in shipped if e.data["due"] > date(2026, 3, 9))

@@ -79,8 +79,9 @@ class Systems:
         """What suppliers find in their mail from the company: which order, and how it stands."""
         return self._read(now, "letters", lambda: self.source.letters(now))
 
-    def sales(self, now: datetime) -> dict[str, str]:
-        """The orders customers wait for, as the order book has them: the day each is to leave, by order."""
+    def sales(self, now: datetime) -> dict[str, list]:
+        """The orders customers wait for, as the order book has them: by order, [day it is to leave, customer, their
+        number, product, quantity left, price]."""
         return self._read(now, "sales", lambda: self.source.order_book())
 
     def finished_stock(self, now: datetime) -> dict[str, float]:

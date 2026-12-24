@@ -26,6 +26,34 @@ class SalesOrder:
 
 
 @dataclass
+class SalesEntry:
+    """A customer's order as the company has it on record, which need not be what the customer asked for."""
+
+    id: str  # our number for it
+    po: str  # the customer's number
+    customer: str
+    product: str
+    qty: int
+    due: date  # the day the customer is understood to want it
+    price: float
+    shipped: bool = False
+
+
+@dataclass(frozen=True)
+class Receipt:
+    """What a customer makes of goods that arrive: which order they were for and how late that one was."""
+
+    order: str
+    due: date
+    days_late: int
+
+
+def po_number(customer: str, order: str, written: date) -> str:
+    """The customer's own number for an order: the year it was written and the tail of ours."""
+    return f"{customer[1:]}{written:%y}-{order[-5:]}"
+
+
+@dataclass
 class WorkOrder:
     id: str
     product: str
@@ -113,8 +141,8 @@ class Company(Protocol):
 
 class Customers(Protocol):
     def confirm(self, order: SalesOrder) -> None: ...
-    def receive(self, order: SalesOrder, taken: list) -> None: ...
-    def pay(self, order: SalesOrder, amount: float) -> None: ...
+    def receive(self, customer: str, po: str, taken: list) -> Receipt: ...
+    def pay(self, order: str, customer: str, amount: float) -> None: ...
     def contract_price(self, customer: str, product: str) -> float: ...
     def schedule_ahead(self) -> list[tuple[date, list[tuple[str, float]]]]: ...
     def acknowledge_enquiry(self, case: str) -> None: ...

@@ -5,7 +5,7 @@ from collections import deque
 from datetime import date, datetime, time, timedelta
 
 from opslab.sim.calendar import months, working_day_from
-from opslab.sim.interface import SalesOrder
+from opslab.sim.interface import Receipt, SalesOrder, po_number
 from opslab.sim.kernel import START, Kernel
 from opslab.sim.world import market
 
@@ -29,6 +29,7 @@ class Customers:
         self.ahead: deque = deque()  # (monday, the orders that week will bring)
         self.demand_level = dict.fromkeys(self.products, 0.0)  # how far true demand has drifted
         self.orders: list[SalesOrder] = []
+        self.by_po: dict[tuple[str, str], SalesOrder] = {}  # as each customer knows them
         self.enquiries_open: dict[str, dict] = {}  # sent, not yet taken up: case -> what was asked
         self.enquiry_sent: dict[str, datetime] = {}
         self.enquiry_chased: dict[str, date] = {}
@@ -118,6 +119,7 @@ class Customers:
         price = price or self.prices[customer, product]
         order = SalesOrder(self.kernel.next_id("SO"), customer, product, qty, due, price, quotation=quotation, sent=now)
         self.orders.append(order)
+        self.by_po[customer, po_number(customer, order.id, now)] = order
         data = {"customer": customer, "product": product, "qty": qty, "due": due, "price": price}
         if quotation:
             data["quotation"] = quotation
@@ -253,10 +255,11 @@ class Customers:
 
     # What arrives
 
-    def receive(self, order: SalesOrder, taken: list[tuple[str, float, float]]) -> None:
+    def receive(self, customer: str, po: str, taken: list[tuple[str, float, float]]) -> Receipt:
         """Goods have left for the customer: they count against the supplier's record, and may cost a penalty or
         come back as a complaint."""
         now = self.kernel.now
+        order = self.by_po[customer, po]
         order.shipped = now
         late = max(0, (now.date() - order.due).days)
         self.record[order.customer].append(not late)
@@ -265,6 +268,7 @@ class Customers:
             value = order.qty * order.price
             self.company.penalty_claimed(value * min(rules.oem_cap, rules.oem_per_day * late))
         self._complain(order, taken)
+        return Receipt(order.id, order.due, late)
 
     def _complain(self, order: SalesOrder, taken: list[tuple[str, float, float]]) -> None:
         """A shipment with bad units in it may come back as a complaint some days later."""
@@ -291,9 +295,9 @@ class Customers:
     def acknowledge_complaint(self, case: str) -> None:
         del self.complaints_open[case]
 
-    def pay(self, order: SalesOrder, amount: float) -> None:
+    def pay(self, order: str, customer: str, amount: float) -> None:
         """Pay an invoice when due, or some time later."""
-        customer = self.parties[order.customer]
+        customer = self.parties[customer]
         now = self.kernel.now
         due = now.date() + timedelta(days=customer.payment_days)
         rules, chance = self.scenario.payments, self.kernel.chance["payments"]
@@ -303,5 +307,5 @@ class Customers:
         moment = max(self.kernel.moment(working_day_from(due), 13), now + timedelta(minutes=5))
         self.kernel.later(
             moment,
-            lambda: self.kernel.emit("customer paid", order.id, "finance", customer=customer.id, amount=amount),
+            lambda: self.kernel.emit("customer paid", order, "finance", customer=customer.id, amount=amount),
         )

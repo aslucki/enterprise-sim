@@ -5,7 +5,7 @@ from bisect import insort
 from datetime import date, timedelta
 
 from opslab.sim.calendar import working_day_from
-from opslab.sim.interface import OrderMail, SalesOrder
+from opslab.sim.interface import OrderMail, SalesEntry, SalesOrder, po_number
 
 
 class Sales:
@@ -15,10 +15,11 @@ class Sales:
         self.customers = {c.id: c for c in company.enterprise.customers}
         self.orders_inbox: list[OrderMail] = []  # what customers sent and the clerk has not read yet
         self.mailed: dict[str, SalesOrder] = {}  # every purchase order received, entered or not
-        self.book: list[SalesOrder] = []  # the orders entered, by number
+        self.book: list[SalesEntry] = []  # the orders entered, by number
+        self.entered: dict[str, SalesEntry] = {}  # the same, by our number
         self.waiting_enquiries: dict[str, dict] = {}  # asked for, not yet entered: case -> what was asked
 
-    def segment(self, order: SalesOrder) -> str:
+    def segment(self, order: SalesOrder | SalesEntry) -> str:
         return self.customers[order.customer].segment
 
     # Mail
@@ -75,30 +76,42 @@ class Sales:
                 continue
             order = self.mailed[message.case]
             emit("order mail read", order.id, "sales", written=message.written, overlooked=message.overlooked)
-            if message.overlooked or order.entered:
+            if message.overlooked or order.id in self.entered:
                 continue
             yield self.kernel.env.timeout(chance.randrange(2, 6))
+            entry = self._copy(order)
             self.company.customers.confirm(order)
-            insort(self.book, order, key=lambda o: o.id)
-            data = {"customer": order.customer, "product": order.product, "qty": order.qty, "due": order.due,
-                    "price": order.price, "written": message.written}  # fmt: skip
+            self.entered[entry.id] = entry
+            insort(self.book, entry, key=lambda o: o.id)
+            data = {"customer": entry.customer, "product": entry.product, "qty": entry.qty, "due": entry.due,
+                    "price": entry.price, "written": message.written}  # fmt: skip
             if order.quotation:
                 data["quotation"] = order.quotation
             emit("sales order entered", order.id, "sales", **data)
 
     # The order book
 
-    def open_orders(self, book: dict[str, str] | None = None) -> list[SalesOrder]:
+    def open_orders(self, book: dict[str, list] | None = None) -> list[SalesEntry]:
         """What the company believes customers wait for: the orders in its order book, not those still in the mail."""
-        entered = [o for o in self.book if not o.shipped]
-        if self.company.records:
-            book = book if book is not None else self.order_book()
-            return [o for o in entered if o.id in book]
-        return entered
+        if not self.company.records:
+            return [o for o in self.book if not o.shipped]
+        book = book if book is not None else self.order_book()
+        return [self._recorded(name, *book[name]) for name in sorted(book)]
 
-    def order_book(self) -> dict[str, str]:
-        """The day each open order is to leave, as the order book says."""
+    def order_book(self) -> dict[str, list]:
+        """Each open order as the order book says: [day to leave, customer, their number, product, quantity, price]."""
         return self.company.records.sales(self.kernel.now)
+
+    def _copy(self, order: SalesOrder) -> SalesEntry:
+        """The clerk types the order in from what the customer sent."""
+        po = po_number(order.customer, order.id, order.sent)
+        return SalesEntry(order.id, po, order.customer, order.product, order.qty, order.due, order.price)
+
+    def _recorded(self, name: str, leaves: str, customer: str, po: str, product: str, qty: float, price: float):
+        """An order as the records have it. The day the customer asked for is remembered by whoever entered it."""
+        known = self.entered.get(name)
+        due = known.due if known else date.fromisoformat(leaves)
+        return SalesEntry(name, po, customer, product, round(qty), due, price)
 
     # Quotations
 

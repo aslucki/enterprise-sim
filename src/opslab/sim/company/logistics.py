@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 from opslab import economics
 from opslab.sim.calendar import working_day_from
 from opslab.sim.company import policy
-from opslab.sim.interface import Delivery, SalesOrder
+from opslab.sim.interface import Delivery, SalesEntry
 
 DOMESTIC_VAT = 0.23
 
@@ -111,7 +111,7 @@ class Logistics:
         company, kernel = self.company, self.kernel
         plant, sales = company.plant, company.sales
 
-        def priority(order: SalesOrder):
+        def priority(order: SalesEntry):
             return policy.PRIORITY[sales.segment(order)], order.due, order.id
 
         book = sales.order_book() if company.records else None
@@ -119,7 +119,7 @@ class Logistics:
         believed = Counter(company.records.finished_stock(kernel.now)) if company.records else plant.finished
         for order in sorted(sales.open_orders(book), key=priority):
             # Orders from stock and B2B orders leave on the due date the order book gives, not before.
-            leaves = date.fromisoformat(book[order.id]) if book else order.due
+            leaves = date.fromisoformat(book[order.id][0]) if book else order.due
             if leaves > kernel.now.date() or believed[order.product] < order.qty:
                 continue
             if plant.finished[order.product] < order.qty:
@@ -136,22 +136,24 @@ class Logistics:
             taken = plant.pick(order.product, order.qty)
             if company.records:
                 believed[order.product] -= order.qty
-            late = max(0, (kernel.now.date() - order.due).days)
+            order.shipped = True
+            if entry := sales.entered.get(order.id):
+                entry.shipped = True
+            received = company.customers.receive(order.customer, order.po, taken)
             value = order.qty * order.price
             cost = order.qty * economics.material_cost(self.enterprise, self.products[order.product])
-            kernel.emit("goods shipped", order.id, "logistics", customer=order.customer, product=order.product,
-                        qty=order.qty, due=order.due, days_late=late, value=value, material_cost=cost,
+            kernel.emit("goods shipped", received.order, "logistics", customer=order.customer, product=order.product,
+                        qty=order.qty, due=received.due, days_late=received.days_late, value=value, material_cost=cost,
                         lots=[[lot, qty] for lot, qty, _ in taken])  # fmt: skip
             company.finance.sold(value - cost)
-            company.customers.receive(order, taken)
             delay = timedelta(minutes=kernel.chance["timing"].randrange(20, 120))
             kernel.later(kernel.now + delay, lambda o=order: self._invoice(o))
 
-    def _invoice(self, order: SalesOrder) -> None:
+    def _invoice(self, order: SalesEntry) -> None:
         customer = self.customers[order.customer]
         value = order.qty * order.price
         payable = value * (1 + DOMESTIC_VAT if customer.country == "PL" else 1)
         self.kernel.emit("sales invoice issued", order.id, "finance", customer=customer.id, amount=payable,
                          due=self.kernel.now.date() + timedelta(days=customer.payment_days))  # fmt: skip
         self.company.finance.output_tax(payable - value)
-        self.company.customers.pay(order, payable)
+        self.company.customers.pay(order.id, customer.id, payable)

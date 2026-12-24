@@ -217,9 +217,9 @@ class Books:
         }
         return self._place("Quotation", values)
 
-    def order_from_quotation(self, quotation: str, at: datetime, due: date) -> str:
+    def order_from_quotation(self, quotation: str, at: datetime, due: date, po: str) -> str:
         doc = self.erp.call("erpnext.selling.doctype.quotation.quotation.make_sales_order", source_name=quotation)
-        doc.update(transaction_date=at.date().isoformat(), delivery_date=due.isoformat())
+        doc.update(transaction_date=at.date().isoformat(), delivery_date=due.isoformat(), po_no=po)
         doc.update(conversion_rate=self.rate(at.date()))
         doc.pop("payment_schedule", None)
         for item in doc["items"]:
@@ -274,12 +274,13 @@ class Books:
         }
         return self.erp.insert("Sales Forecast", values)["name"]
 
-    def sales_order(self, customer: str, product: str, qty: int, at: datetime, due: date, price: float) -> str:
+    def sales_order(self, customer: str, product: str, qty: int, at: datetime, due: date, price: float, po: str) -> str:
         values = {
             "company": self.company,
             "customer": self.customers[customer].name,
             "transaction_date": at.date().isoformat(),
             "delivery_date": due.isoformat(),
+            "po_no": po,
             "currency": self.currency,
             "conversion_rate": self.rate(at.date()),
             "items": [{"item_code": product, "qty": qty, "rate": price, "warehouse": FINISHED}],
@@ -441,8 +442,8 @@ class Books:
         bins = self.erp.list("Bin", {"warehouse": FINISHED}, ("item_code", "actual_qty"))
         return {b["item_code"]: round(b["actual_qty"], 6) for b in bins if b["item_code"] in self.products}
 
-    def open_sales(self) -> list[tuple[str, str]]:
-        """Sales orders still to leave, with the delivery date each carries."""
+    def open_sales(self) -> list[tuple[str, list]]:
+        """Sales orders still to leave: [delivery date, customer, their number, product, quantity left, price]."""
         rows = self.erp.list(
             "Sales Order",
             {
@@ -450,9 +451,26 @@ class Books:
                 "status": ["not in", ["Closed", "Cancelled", "On Hold", "Completed"]],
                 "per_delivered": ["<", 100],
             },
-            ("name", "delivery_date"),
+            (
+                "name",
+                "delivery_date",
+                "customer",
+                "po_no",
+                "items.item_code",
+                "items.qty",
+                "items.delivered_qty",
+                "items.rate",
+            ),  # fmt: skip
         )
-        return sorted((r["name"], r["delivery_date"]) for r in rows)
+        customers = {party.name: key for key, party in self.customers.items()}
+        found = {}
+        for r in rows:  # one row for each line; an order of the company's own has one
+            left = round(r["qty"] - r["delivered_qty"], 6)
+            if left > 0 and r["customer"] in customers and r["item_code"] in self.products:
+                who = customers[r["customer"]]
+                line = [r["delivery_date"], who, r["po_no"] or "", r["item_code"], left, r["rate"]]
+                found.setdefault(r["name"], line)
+        return sorted(found.items())
 
     def delivery_note_pdf(self, name: str) -> bytes:
         return self.erp.pdf("Delivery Note", name)

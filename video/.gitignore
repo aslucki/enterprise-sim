@@ -1,0 +1,13 @@
+node_modules
+dist
+.DS_Store
+.env
+
+# Ignore the output video from Git but not videos you import into src/.
+out
+
+# Made by scripts/ from the simulator and the running systems
+src/data.json
+src/mail.json
+public/*.png
+out

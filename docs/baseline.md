@@ -20,6 +20,8 @@ The `baseline` scenario. Lowest and highest show how much luck alone moves a fig
 | Quotations won | 36% | 25% | 47% |
 | Late penalties, EUR k | 157 | 28 | 393 |
 | Operating profit, EUR M | 0.79 | 0.34 | 1.46 |
+| Cost of holding stock, EUR k | 265 | 246 | 284 |
+| Profit after holding cost, EUR M | 0.53 | 0.09 | 1.19 |
 | Profit after 19% CIT, EUR M | 0.64 | 0.28 | 1.18 |
 | Result against budget, EUR M | -1.18 | -1.63 | -0.51 |
 | Cash at the end, EUR M | 4.04 | 3.44 | 4.43 |
@@ -54,19 +56,19 @@ Each choice is run with the same seeds as what it is compared with, so both meet
 and absences. A figure is the average difference; in brackets, the runs in which it came out better.
 A difference that helps in only about half of the runs is not distinguishable from luck.
 
-| Choice | Profit, EUR k | OEM on time, points | Own on time, points | Stock, EUR k | Cash, EUR k |
-|---|--:|--:|--:|--:|--:|
-| `average-planning` | +39 (11) | +1.9 (12) | -0.6 (10) | +122 (1) | -43 (9) |
-| `express` | -158 (2) | +1.2 (12) | +0.4 (11) | +61 (0) | -245 (3) |
-| `quote-higher` | -328 (0) | +1.3 (9) | +6.4 (15) | -32 (17) | -256 (3) |
-| `hold-prices` | +16 (9) | +2.9 (16) | +3.0 (14) | -29 (20) | +7 (11) |
-| `no-overtime` | +11 (11) | -7.5 (4) | -20.1 (0) | +53 (4) | +22 (12) |
-| `extra-operators` | -55 (5) | +1.0 (11) | +1.8 (12) | +1 (8) | -121 (6) |
-| `no-corrective-actions` | -296 (1) | -1.6 (7) | -4.9 (5) | -19 (15) | -192 (3) |
-| `motor-crisis-no-reaction` against `motor-crisis` | -894 (1) | -8.5 (5) | -7.8 (3) | +95 (0) | +459 (19) |
-| `motor-crisis-buffered` against `motor-crisis` | +282 (18) | +4.7 (14) | +5.6 (15) | +1,566 (0) | +683 (19) |
-| `careless-buyer` | +0 (1) | +0.3 (2) | -0.1 (1) | -0 (1) | +11 (1) |
-| `motor-crisis-unread` against `motor-crisis` | -911 (1) | -10.3 (1) | -6.6 (1) | +91 (1) | +428 (19) |
+| Choice | Profit, EUR k | After holding cost, EUR k | OEM on time, points | Own on time, points | Stock, EUR k | Cash, EUR k |
+|---|--:|--:|--:|--:|--:|--:|
+| `average-planning` | +39 (11) | +21 (10) | +1.9 (12) | -0.6 (10) | +122 (1) | -43 (9) |
+| `express` | -158 (2) | -167 (2) | +1.2 (12) | +0.4 (11) | +61 (0) | -245 (3) |
+| `quote-higher` | -328 (0) | -323 (0) | +1.3 (9) | +6.4 (15) | -32 (17) | -256 (3) |
+| `hold-prices` | +16 (9) | +20 (10) | +2.9 (16) | +3.0 (14) | -29 (20) | +7 (11) |
+| `no-overtime` | +11 (11) | +3 (11) | -7.5 (4) | -20.1 (0) | +53 (4) | +22 (12) |
+| `extra-operators` | -55 (5) | -55 (5) | +1.0 (11) | +1.8 (12) | +1 (8) | -121 (6) |
+| `no-corrective-actions` | -296 (1) | -293 (1) | -1.6 (7) | -4.9 (5) | -19 (15) | -192 (3) |
+| `motor-crisis-no-reaction` against `motor-crisis` | -894 (1) | -909 (1) | -8.5 (5) | -7.8 (3) | +95 (0) | +459 (19) |
+| `motor-crisis-buffered` against `motor-crisis` | +321 (18) | +85 (10) | +5.1 (15) | +5.2 (13) | +1,566 (0) | -1,033 (0) |
+| `careless-buyer` | +0 (1) | +0 (1) | +0.3 (2) | -0.1 (1) | -0 (1) | +11 (1) |
+| `motor-crisis-unread` against `motor-crisis` | -911 (1) | -925 (1) | -10.3 (1) | -6.6 (1) | +91 (1) | +428 (19) |
 
 - `average-planning`: Baseline, buying parts by the annual average instead of the forecast.
 - `express`: Baseline, also paying for express transport when a part would otherwise run out.

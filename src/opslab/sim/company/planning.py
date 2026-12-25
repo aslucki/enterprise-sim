@@ -8,6 +8,7 @@ from opslab import economics
 from opslab.sim.calendar import working_day_from
 from opslab.sim.company import policy
 from opslab.sim.interface import WorkOrder
+from opslab.sim.scenario import Policy
 
 LEVEL_WEIGHT = 0.04  # of last week's orders in the sales level: they are too lumpy to follow closely
 SCHEDULE_WEEKS = 12  # published in the forecast
@@ -89,8 +90,8 @@ class Planning:
 
     # Production
 
-    def safety(self, product: str) -> int:
-        days = self.company.policy.finished_safety_days[self.segment[product]]
+    def safety(self, product: str, rules: Policy | None = None) -> int:
+        days = (rules or self.company.policy).finished_safety_days[self.segment[product]]
         return round(self.daily_demand[product] * days / 100) * 100
 
     def _max_lot(self, product: str) -> float:

@@ -30,6 +30,7 @@ CONDITIONS = ["calm", "motor-crisis", "labour-shortage", "tight-cash", "l2-no-ja
 # What a decision is judged by: (measure, column, format of a difference, whether more is better).
 JUDGED = [
     ("profit", "Profit, EUR k", 1e-3, "{:+,.0f}", True),
+    ("profit_after_holding", "After holding cost, EUR k", 1e-3, "{:+,.0f}", True),
     ("on_time_oem", "OEM on time, points", 100, "{:+.1f}", True),
     ("on_time_own", "Own on time, points", 100, "{:+.1f}", True),
     ("stock", "Stock, EUR k", 1e-3, "{:+,.0f}", False),

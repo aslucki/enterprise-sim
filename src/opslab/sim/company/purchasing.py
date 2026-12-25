@@ -8,6 +8,7 @@ from opslab.sim.calendar import working_day_from, working_days_between
 from opslab.sim.company import policy
 from opslab.sim.interface import Message
 from opslab.sim.records import Procurement
+from opslab.sim.scenario import Policy
 
 SHORTAGE_LOOKAHEAD = 45  # working days
 EXPEDITE_GAP = 5  # working days a line would stand before express transport is paid for
@@ -57,9 +58,9 @@ class Purchasing:
             else:
                 self.order_parts(supplier_id, quantities)
 
-    def target(self, part: str) -> float:
+    def target(self, part: str, rules: Policy | None = None) -> float:
         """The stock and open orders of a part that purchasing aims for."""
-        rules = self.company.policy
+        rules = rules or self.company.policy
         lead = self.suppliers[self.parts[part].supplier].lead_time_days
         use = self.company.planning.expected_use(part, lead * 5 / 7 + rules.purchase_review_days)
         return policy.part_target(use, lead, rules.purchase_review_days, rules.part_safety_days)

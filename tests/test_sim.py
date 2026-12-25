@@ -292,3 +292,15 @@ def test_looser_inspection_lets_more_reach_the_customer():
         return measure(load(), run.events, YEAR_END, date(2026, 3, 1))
 
     assert year(0.98)["complaints"] > year(0.999)["complaints"]
+
+
+def test_stock_held_beyond_the_usual_is_paid_for_and_costs_money_to_hold():
+    def start(name):
+        events = []
+        Simulation(load(), seed=1, emit=events.append, scenario=load_scenario(name)).run(UNTIL)
+        return events[0].data, measure(load(), events, UNTIL)
+
+    (usual, held), (more, held_more) = start("baseline"), start("motor-crisis-buffered")
+    assert usual["cash_eur"] == load().finance.opening_cash
+    assert usual["cash_eur"] - more["cash_eur"] == pytest.approx(more["stock_eur"] - usual["stock_eur"])
+    assert held_more["holding"] > held["holding"]

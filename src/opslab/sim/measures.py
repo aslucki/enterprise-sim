@@ -152,6 +152,8 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
     result["days_late"] = sum(days_late) / len(days_late) if days_late else 0.0
     # No month has ended yet in the period: there is no figure, which is not the same as no stock.
     result["stock"] = sum(stock) / len(stock) if stock else float("nan")
+    # Not booked anywhere: what the stock costs to hold, so that keeping more of it is not free.
+    result["holding"] = result["stock"] * enterprise.finance.holding_cost * ((until - since).days + 1) / 365
     result["profit"] = (
         total["revenue"]
         - total["materials"]
@@ -161,6 +163,7 @@ def measure(enterprise: Enterprise, events: list, until: date, since: date | Non
         - total["freight"]
         - total["depreciation"]
     )
+    result["profit_after_holding"] = result["profit"] - result["holding"]
     before_tax = result["profit"] - total["interest"]
     result["net_profit"] = before_tax - CIT_RATE * max(0.0, before_tax)
     return result
@@ -178,6 +181,8 @@ ROWS = [
     ("win_rate", "Quotations won", "{:.0%}"),
     ("penalties", "Late penalties, EUR k", "{:.0f}"),
     ("profit", "Operating profit, EUR M", "{:.2f}"),
+    ("holding", "Cost of holding stock, EUR k", "{:.0f}"),
+    ("profit_after_holding", "Profit after holding cost, EUR M", "{:.2f}"),
     ("net_profit", "Profit after 19% CIT, EUR M", "{:.2f}"),
     ("against_budget", "Result against budget, EUR M", "{:+.2f}"),
     ("cash", "Cash at the end, EUR M", "{:.2f}"),
@@ -208,6 +213,8 @@ ROWS = [
 ]
 SCALE = {
     "revenue": 1e-6,
+    "holding": 1e-3,
+    "profit_after_holding": 1e-6,
     "profit": 1e-6,
     "net_profit": 1e-6,
     "cash": 1e-6,

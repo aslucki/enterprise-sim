@@ -187,6 +187,7 @@ class Investment(Record):
 class Finances(Record):
     opening_cash: float
     overdraft: Overdraft
+    holding_cost: float
     assets: list[Asset]
     investments: list[Investment]
 

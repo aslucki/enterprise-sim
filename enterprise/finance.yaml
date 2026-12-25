@@ -2,6 +2,7 @@
 finance:
   opening_cash: 3_000_000       # EUR
   overdraft: {limit: 2_000_000, interest: 0.07}
+  holding_cost: 0.2             # of the stock's value a year: money tied up, space, spoilage
   assets:
     - {name: Factory building and halls, account: "010", cost: 9_000_000, written_off: 0.35, life_years: 40}
     - {name: Production lines and tooling, account: "011", cost: 12_000_000, written_off: 0.55, life_years: 10}

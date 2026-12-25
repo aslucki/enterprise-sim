@@ -6,6 +6,7 @@ docs/adr/0001-world-and-company.md.
 
 from datetime import datetime
 
+from opslab import economics
 from opslab.sim.company.finance import Accounts
 from opslab.sim.company.hr import HumanResources
 from opslab.sim.company.logistics import Logistics
@@ -13,6 +14,7 @@ from opslab.sim.company.planning import Planning
 from opslab.sim.company.purchasing import Purchasing
 from opslab.sim.company.quality import Quality
 from opslab.sim.company.sales import Sales
+from opslab.sim.scenario import Policy
 
 # The processes an outside solution can take over, and what the company's people then stop doing.
 PROCESSES = {
@@ -83,3 +85,11 @@ class Company:
         parts = {p.id: float(round(self.purchasing.target(p.id))) for p in self.enterprise.parts}
         finished = {p.id: self.planning.safety(p.id) for p in self.enterprise.products}
         self.plant.open_stock(parts, finished)
+        # A company that keeps more than usual has paid for the difference before the run starts.
+        usual = Policy()
+        extra = sum((parts[p.id] - round(self.purchasing.target(p.id, usual))) * p.price for p in self.enterprise.parts)
+        extra += sum(
+            (finished[p.id] - self.planning.safety(p.id, usual)) * economics.material_cost(self.enterprise, p)
+            for p in self.enterprise.products
+        )
+        self.finance.money.cash -= extra

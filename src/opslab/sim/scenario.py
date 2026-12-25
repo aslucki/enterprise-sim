@@ -124,6 +124,7 @@ class Policy(Record):
     price_concession: float = 0.5  # share of a requested price reduction that is granted
     finished_safety_days: dict[str, float] = {"oem": 4, "b2b": 0, "own": 10}
     part_safety_days: float = 10
+    part_safety_days_by_part: dict[str, float] = {}  # in place of part_safety_days
     purchase_review_days: float = 5
     service_interval_factor: float = 1.0  # above 1 postpones preventive maintenance
     order_mistyped: float = 0.01  # share of customer orders typed into the order book with a mistake

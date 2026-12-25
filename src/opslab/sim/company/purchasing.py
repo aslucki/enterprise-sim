@@ -63,7 +63,8 @@ class Purchasing:
         rules = rules or self.company.policy
         lead = self.suppliers[self.parts[part].supplier].lead_time_days
         use = self.company.planning.expected_use(part, lead * 5 / 7 + rules.purchase_review_days)
-        return policy.part_target(use, lead, rules.purchase_review_days, rules.part_safety_days)
+        safety = rules.part_safety_days_by_part.get(part, rules.part_safety_days)
+        return policy.part_target(use, lead, rules.purchase_review_days, safety)
 
     def order_parts(self, supplier_id: str, quantities: dict[str, int], factor: float = 1.0) -> None:
         case = self.kernel.next_id("PO")

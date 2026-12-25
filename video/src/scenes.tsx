@@ -434,7 +434,8 @@ export const Experiment = () => {
 
 export const Outside = () => (
   <Scene
-    title="Or bring your own software"
+    chapter="How to use it"
+    title="5. Or bring your own software"
     note="It gets an ERPNext account and a mailbox, as a real integration would"
   >
     <Appear at={0.6}>

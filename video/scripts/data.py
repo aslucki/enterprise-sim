@@ -4,6 +4,7 @@ uv run python video/scripts/data.py
 """
 
 import json
+import subprocess
 from concurrent.futures import ProcessPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
@@ -24,7 +25,8 @@ ARMS = [
     ("6 weeks of every part", "motor-crisis-buffered", None),
     ("6 weeks of motors only", "motor-crisis", MOTORS),
 ]
-OUT = Path(__file__).resolve().parents[1] / "src" / "data.json"
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / "video" / "src" / "data.json"
 
 
 def changed(name, policy):
@@ -70,6 +72,24 @@ def company(enterprise):
     }
 
 
+def usage(enterprise):
+    """What the how-to scenes show: a scenario file, a real comparison and the stations of the 3D line."""
+    command = ["uv", "run", "opslab", "compare", "baseline", "motor-crisis"]
+    printed = subprocess.run(
+        [*command, "--since", SINCE.isoformat(), "--until", UNTIL.isoformat()],
+        cwd=ROOT, capture_output=True, text=True, check=True,
+    ).stdout.splitlines()  # fmt: skip
+    wanted = ("average of", " ", "OEM orders", "Days late", "Late penalties", "Operating profit", "Hours waiting")
+    line = next(line for line in enterprise.lines if line.id == "L2")
+    measured = json.loads((ROOT / "factory" / "l2" / "measurement.json").read_text())
+    return {
+        "scenario": (ROOT / "scenarios" / "motor-crisis.yaml").read_text().strip(),
+        "compare": [row for row in printed if row.startswith(wanted)],
+        "stations": [{"name": s.name, "seconds": s.process_seconds, "jam": s.jam_share} for s in line.stations],
+        "performance": measured["performance"],
+    }
+
+
 def run(enterprise, scenario, policy=None):
     """The events of a year, and the stock of micro motors at the end of each week."""
     scenario = changed(scenario, policy)
@@ -102,6 +122,7 @@ def main():
         "stock": crisis,
         "buffered": buffered,
         "experiment": experiment(),
+        **usage(enterprise),
     }
     OUT.write_text(json.dumps(data))
     for step in data["journey"]:

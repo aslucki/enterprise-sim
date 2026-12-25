@@ -37,8 +37,9 @@ export const Appear: React.FC<{
 export const Scene: React.FC<{
   title: string;
   note?: string;
+  chapter?: string;
   children: React.ReactNode;
-}> = ({ title, note, children }) => (
+}> = ({ title, note, chapter, children }) => (
   <AbsoluteFill
     style={{
       background: C.surface,
@@ -49,6 +50,20 @@ export const Scene: React.FC<{
       flexDirection: "column",
     }}
   >
+    {chapter && (
+      <div
+        style={{
+          position: "absolute",
+          top: 44,
+          left: 120,
+          fontSize: 28,
+          fontWeight: 700,
+          color: C.blue,
+        }}
+      >
+        {chapter}
+      </div>
+    )}
     <Appear>
       <div style={{ fontSize: 68, fontWeight: 700, lineHeight: 1.15 }}>
         {title}

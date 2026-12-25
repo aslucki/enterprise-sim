@@ -11,3 +11,5 @@ src/data.json
 src/mail.json
 public/*.png
 out
+public/*.mp4
+public/*.webm

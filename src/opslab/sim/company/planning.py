@@ -171,8 +171,26 @@ class Planning:
         return [
             w
             for w in self._waiting()
-            if self.products[w.product].line == line_id and (w.planned is None or w.planned <= now)
+            if self.products[w.product].line == line_id
+            and (w.planned is None or w.planned <= now)
+            and not self._takes_from_oem(w)
         ]
+
+    def _takes_from_oem(self, work: WorkOrder) -> bool:
+        """Whether making this would use parts being kept for the OEM's products."""
+        days = self.company.policy.oem_reserve_days
+        if not days or self.segment[work.product] == "oem":
+            return False
+        stock = self.company.purchasing.records().stock
+        for part, per_unit in self.products[work.product].bom.items():
+            kept = days * sum(
+                self.daily_demand[p.id] * p.bom.get(part, 0)
+                for p in self.enterprise.products
+                if self.segment[p.id] == "oem"
+            )
+            if kept and stock.get(part, 0) - per_unit * work.qty < kept:
+                return True
+        return False
 
     def next_work(self, ready: list[WorkOrder]) -> WorkOrder:
         if len(ready) == 1:

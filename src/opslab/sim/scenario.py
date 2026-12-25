@@ -116,6 +116,9 @@ class Policy(Record):
     chase_after_days: int = 3  # working days past the date on the order before asking the supplier; 0 for never
     expedite: bool = False  # pay for faster transport when a part is about to run out
     second_source: bool = True  # buy from the dearer second supplier when the first would be too late
+    second_source_notice_days: int = 5  # working days before the second supplier's lead time at which to order there
+    second_source_cover_days: int = 20  # the longest gap one order to the second supplier bridges
+    oem_reserve_days: float = 0  # parts other products may not use: the OEM's need over so many working days
     quote_price: float = 1.0  # quoted price against the list price
     quote_days: tuple[int, int] = (2, 8)  # working days to answer an enquiry
     price_concession: float = 0.5  # share of a requested price reduction that is granted

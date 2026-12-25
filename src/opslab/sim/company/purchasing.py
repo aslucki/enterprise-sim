@@ -200,9 +200,10 @@ class Purchasing:
     def _buy_elsewhere(self, part, use: float, out: int, next_due: int | None) -> None:
         """Bridge the gap with the second supplier, once it is close enough that ordering cannot wait."""
         supplier = self.suppliers[part.second.supplier]
-        lead = round(supplier.lead_time_days * 5 / 7)
-        if out > lead + 5 or (next_due is not None and next_due <= max(out, lead) + 2):
+        lead, rules = round(supplier.lead_time_days * 5 / 7), self.company.policy
+        if out > lead + rules.second_source_notice_days or (next_due is not None and next_due <= max(out, lead) + 2):
             return
-        gap = min(20, (next_due or out + 20) - max(out, lead) + 5)
+        cover = rules.second_source_cover_days
+        gap = min(cover, (next_due or out + cover) - max(out, lead) + 5)
         qty = math.ceil(use * gap / policy.PURCHASE_LOT) * policy.PURCHASE_LOT
         self.order_parts(supplier.id, {part.id: qty}, part.second.price_factor)

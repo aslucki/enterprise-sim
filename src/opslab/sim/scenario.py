@@ -121,11 +121,17 @@ class Policy(Record):
     oem_reserve_days: float = 0  # parts other products may not use: the OEM's need over so many working days
     quote_price: float = 1.0  # quoted price against the list price
     quote_days: tuple[int, int] = (2, 8)  # working days to answer an enquiry
+    promise_from_demand: bool = False  # quote a date from all the line has to make and the parts, not its backlog alone
     price_concession: float = 0.5  # share of a requested price reduction that is granted
     finished_safety_days: dict[str, float] = {"oem": 4, "b2b": 0, "own": 10}
     part_safety_days: float = 10
     part_safety_days_by_part: dict[str, float] = {}  # in place of part_safety_days
     purchase_review_days: float = 5
+    release_ahead_days: float = 0  # expected demand of so many working days made beyond open orders and safety stock
+    level_weeks: int = 0  # weeks ahead whose load on a line is checked against its time, to build early; 0 for never
+    level_load: float = 0.85  # share of a line's time that such planning counts on
+    release_within_parts: bool = False  # cut a work order to what the parts in stock allow
+    sequence_by_cover: bool = False  # among orders nobody waits for, make what runs out soonest first
     service_interval_factor: float = 1.0  # above 1 postpones preventive maintenance
     order_mistyped: float = 0.01  # share of customer orders typed into the order book with a mistake
     draft_error_caught: float = 0.8  # chance that the clerk sees a draft order differs from what was asked

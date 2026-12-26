@@ -245,7 +245,7 @@ class Sales:
             return
         product = self.products[asked["product"]]
         price = round(product.price * self.company.policy.quote_price, 2)
-        offered = max(asked["wanted_days"], math.ceil(self.company.planning.backlog_days(product.line)))
+        offered = max(asked["wanted_days"], math.ceil(self.company.planning.promise_days(product.id, asked["qty"])))
         self.kernel.emit("quotation sent", case, "sales", customer=asked["customer"], product=product.id,
                          qty=asked["qty"], price=price, lead_days=offered)  # fmt: skip
         self.company.customers.consider(case, price, offered, days)

@@ -5,7 +5,7 @@ from collections import Counter
 from datetime import date, datetime
 
 from opslab import economics
-from opslab.sim.calendar import working_day_from
+from opslab.sim.calendar import working_day_from, working_days_between
 from opslab.sim.company import policy
 from opslab.sim.interface import WorkOrder
 from opslab.sim.scenario import Policy
@@ -111,17 +111,77 @@ class Planning:
         scheduled = Counter(self._being_made())
         for work in self._waiting():
             scheduled[work.product] += work.qty
+        early = self._early()
+        parts = self._free_parts() if self.company.policy.release_within_parts else None
         for product in self.products:
             while True:
                 qty = policy.production_quantity(
-                    wanted[product], self.safety(product), finished[product], scheduled[product], self._max_lot(product)
+                    wanted[product],
+                    self.safety(product) + early[product],
+                    finished[product],
+                    scheduled[product],
+                    self._max_lot(product),
                 )
+                if qty and parts is not None:
+                    qty = self._take_parts(product, qty, parts)
                 if not qty:
                     break
                 scheduled[product] += qty
                 work = WorkOrder(self.kernel.next_id("WO"), product, qty)
                 self.queue.append(work)
                 self.kernel.emit("work order released", work.id, "planning", product=product, qty=qty)
+
+    def _early(self) -> Counter:
+        """Units to make now for weeks not yet ordered: a fixed look ahead, or what a line cannot make in time."""
+        rules, today = self.company.policy, self.kernel.now.date()
+        # A week that has begun is already in the order book, as far as it will be.
+        weeks = [(monday, wanted) for monday, wanted in self.schedule if monday > today]
+        early = Counter()
+        if rules.release_ahead_days:
+            for monday, wanted in weeks:
+                share = min(1.0, max(0.0, (rules.release_ahead_days - working_days_between(today, monday) + 1) / 5))
+                for product, qty in wanted.items():
+                    early[product] += share * qty
+        for product, qty in self._levelled(weeks[: rules.level_weeks]).items():
+            early[product] = max(early[product], qty)
+        return early
+
+    def _levelled(self, weeks: list) -> Counter:
+        """What must be made before its week, because from then on a line has less time than the demand needs."""
+        rules, hours = self.company.policy, self.enterprise.company.hours_per_shift
+        early = Counter()
+        for line in self.lines.values():
+            time = 5 * line.shifts * hours * 3600 * line.oee * rules.level_load
+            load = available = excess = 0.0
+            ahead = Counter()
+            for _, wanted in weeks:
+                for product, qty in wanted.items():
+                    if self.products[product].line == line.id:
+                        load += qty * self.products[product].cycle_time
+                        ahead[product] += qty
+                available += time
+                if load - available > excess:
+                    excess = load - available
+                    share = excess / load
+                    due = {product: qty * share for product, qty in ahead.items()}
+            if excess:
+                early.update(due)
+        return early
+
+    def _free_parts(self) -> Counter:
+        records = self.company.purchasing.records()
+        free = Counter(records.stock)
+        free.subtract(records.reserved)
+        return free
+
+    def _take_parts(self, product: str, qty: int, free: Counter) -> int:
+        """The quantity the free parts allow, in whole lots; those parts are then spoken for."""
+        bom = self.products[product].bom
+        possible = min(free[part] / per_unit for part, per_unit in bom.items())
+        qty = min(qty, max(0, int(possible // policy.PRODUCTION_LOT) * policy.PRODUCTION_LOT))
+        for part, per_unit in bom.items():
+            free[part] -= per_unit * qty
+        return qty
 
     def _urgency(self, work: WorkOrder) -> tuple:
         """OEM orders first, then B2B by due date, then stock replenishment."""
@@ -130,8 +190,12 @@ class Planning:
         for order in sorted(waiting, key=lambda o: o.due):
             covered -= order.qty
             if covered < 0:
-                return policy.PRIORITY[self.company.sales.segment(order)], order.due, work.id
-        return max(policy.PRIORITY.values()), date.max, work.id
+                return policy.PRIORITY[self.company.sales.segment(order)], order.due, 0.0, work.id
+        last = max(policy.PRIORITY.values())
+        if self.company.policy.sequence_by_cover:
+            covered = self._finished()[work.product] + self._being_made().get(work.product, 0)
+            return last, date.max, covered / self.daily_demand[work.product], work.id
+        return last, date.max, 0.0, work.id
 
     def review_drafts(self) -> None:
         """With somebody else deciding what to make, the planner goes through the drafts and releases them."""
@@ -212,6 +276,40 @@ class Planning:
             if self.products[w.product].line == line_id
         )
         return seconds / 3600 / line.oee / (line.shifts * self.enterprise.company.hours_per_shift)
+
+    def promise_days(self, product: str, qty: int) -> float:
+        """Days from now at which a new order of this size can be offered."""
+        line = self.products[product].line
+        if not self.company.policy.promise_from_demand:
+            return self.backlog_days(line)
+        ordered = Counter({product: qty})
+        for order in self.company.sales.open_orders():
+            ordered[order.product] += order.qty
+        stock, coming, released = self._finished(), self._being_made(), Counter()
+        for work in self._waiting():
+            released[work.product] += work.qty
+        seconds = sum(
+            max(released[p.id], ordered[p.id] + self.safety(p.id) - stock.get(p.id, 0) - coming.get(p.id, 0))
+            * p.cycle_time
+            for p in self.enterprise.products
+            if p.line == line
+        )
+        data = self.lines[line]
+        working = seconds / 3600 / data.oee / (data.shifts * self.enterprise.company.hours_per_shift)
+        return max(working, self._parts_in(product, qty) + working) * 7 / 5
+
+    def _parts_in(self, product: str, qty: int) -> int:
+        """Working days until the parts for this order are there, over what released work already needs."""
+        records, today = self.company.purchasing.records(), self.kernel.now.date()
+        wait = 0
+        for part, per_unit in self.products[product].bom.items():
+            free = records.stock.get(part, 0) - records.reserved.get(part, 0)
+            for line in sorted((x for x in records.lines if x.part == part), key=lambda x: x.expected):
+                if free >= per_unit * qty:
+                    break
+                free += line.qty
+                wait = max(wait, working_days_between(today, line.expected))
+        return wait
 
     # Maintenance
 

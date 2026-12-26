@@ -76,6 +76,10 @@ def t3(seeds: list[int]) -> Result:
         points = [(at(s, k)["age"], at(s, k)["to_complaint"]) for k in STOCK]
         return _slope([(a, b) for a, b in points if b is not None])
 
+    def measurable(s, causes=CAUSES):
+        """Some seeds draw no cause that is active in the months measured: there is nothing to see in them."""
+        return all(at(s, k, causes=causes)["to_complaint"] is not None for k in STOCK)
+
     def ratio(s, latent=1.0, causes=CAUSES):
         return at(s, 3, latent, causes)["bad_per_cause"] / max(1.0, at(s, 1, latent, causes)["bad_per_cause"])
 
@@ -90,20 +94,21 @@ def t3(seeds: list[int]) -> Result:
         ("b: by as much as removed causes living longer would give, within half", size),
         ("c: control, causes the end test sees show no such rise", lambda s: 1.2 - ratio(s, 0.0)),
     ]
-    criteria = [Criterion(name, [value(s) for s in seeds]) for name, value in checks]
-    criteria += [
-        Criterion(f"robust, causes x{f}: more stock, more bad units", [ratio(s, 1.0, CAUSES * f) - 1 for s in seeds])
-        for f in (0.5, 1.5)
-    ]
+    criteria = [Criterion(name, [value(s) for s in seeds if measurable(s)]) for name, value in checks]
+    for f in (0.5, 1.5):
+        more = [ratio(s, 1.0, CAUSES * f) - 1 for s in seeds if measurable(s, CAUSES * f)]
+        criteria.append(Criterion(f"robust, causes x{f}: more stock, more bad units", more))
+    used = [s for s in seeds if measurable(s)]
     rows = [
-        [f"x{k}", f"{mean(at(s, k)['days_of_stock'] for s in seeds):.1f}",
-         f"{mean(at(s, k)['to_complaint'] or 0 for s in seeds):.1f}",
-         f"{mean(at(s, k)['bad_per_cause'] for s in seeds):,.0f}",
-         f"{mean(at(s, k)['removed'] for s in seeds):.1f}",
-         f"{mean(at(s, k)['profit'] for s in seeds) / 1e3:,.0f}",
-         f"{mean(at(s, k, 0.0)['profit'] for s in seeds) / 1e3:,.0f}"]
+        [f"x{k}", f"{mean(at(s, k)['days_of_stock'] for s in used):.1f}",
+         f"{mean(at(s, k)['to_complaint'] or 0 for s in used):.1f}",
+         f"{mean(at(s, k)['bad_per_cause'] for s in used):,.0f}",
+         f"{mean(at(s, k)['removed'] for s in used):.1f}",
+         f"{mean(at(s, k)['profit'] for s in used) / 1e3:,.0f}",
+         f"{mean(at(s, k, 0.0)['profit'] for s in used) / 1e3:,.0f}"]
         for k in STOCK
     ]  # fmt: skip
     header = ["Finished stock", "Days of stock", "Days to complaint", "Bad units per cause", "Causes removed",
               "Profit after holding, EUR k (hidden)", "(seen by the end test)"]  # fmt: skip
-    return Result("T3", "Stock hides defects", criteria, [(header, rows)])
+    remarks = (f"Left out, no cause active in the months measured: {len(seeds) - len(used)} of {len(seeds)} seeds.",)
+    return Result("T3", "Stock hides defects", criteria, [(header, rows)], remarks=remarks)

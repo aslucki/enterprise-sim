@@ -123,7 +123,7 @@ class Policy(Record):
     quote_days: tuple[int, int] = (2, 8)  # working days to answer an enquiry
     promise_from_demand: bool = False  # quote a date from all the line has to make and the parts, not its backlog alone
     price_concession: float = 0.5  # share of a requested price reduction that is granted
-    finished_safety_days: dict[str, float] = {"oem": 4, "b2b": 0, "own": 10}
+    finished_safety_days: dict[str, float] = {"oem": 8, "b2b": 0, "own": 20}
     part_safety_days: float = 10
     part_safety_days_by_part: dict[str, float] = {}  # in place of part_safety_days
     purchase_review_days: float = 5

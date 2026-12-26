@@ -10,6 +10,7 @@ from opslab.validation.common import Criterion, Result
 FLAT = 0.7
 MONTHS = (3, 6, 9)  # over which demand grows
 FIRST, AMPLE = 3, 30_000_000
+SHORT_OF = 1_000_000  # EUR less than flat demand just needs, where cash is scarce
 ENDS = [date(2026, m + 1, 1) - timedelta(days=1) for m in range(3, 12)]  # ends of March to November
 
 
@@ -35,6 +36,7 @@ def _one(seed: int, months: int, size: float, cash: float) -> dict:
                 "cash": money.cash,
                 "receivable": sum(a for _, a in money.receivables.values()),
                 "payable": sum(a for _, a in money.payables.values()),
+                "taxes": sum(e.data["amount"] for e in events if e.activity in ("vat paid", "income tax paid")),
                 "stock": sim.company.finance.stock_value(),
                 "low": money.cash,
                 "events": len(events),
@@ -106,7 +108,7 @@ def _gap(flat: dict, grown: dict) -> tuple[float, float, int]:
         - f["stock"]
         - (g["bought_day"] - f["bought_day"]) * grown["supplier_days"]
     )
-    calculated = working - (g["profit"] - f["profit"])
+    calculated = working - (g["profit"] - f["profit"]) + (g["taxes"] - f["taxes"])
     months = sum(cash[d] > 0 and grown["ends"][d]["profit"] > flat["ends"][d]["profit"] for d in ENDS)
     return cash[worst], calculated, months
 
@@ -116,7 +118,7 @@ def t4(seeds: list[int]) -> Result:
     wanted = [(s, 0, 0.0, AMPLE) for s in seeds]
     wanted += [(s, m, size, AMPLE) for size in sizes for m in MONTHS for s in seeds]
     results = dict(zip(wanted, common.run_all(_one, wanted), strict=True))
-    scarce_cash = {s: max(0.0, AMPLE - results[s, 0, 0.0, AMPLE]["lowest"]) for s in seeds}
+    scarce_cash = {s: max(0.0, AMPLE - results[s, 0, 0.0, AMPLE]["lowest"] - SHORT_OF) for s in seeds}
     poor = [(s, m, size, scarce_cash[s]) for m, size in ((0, 0.0), (3, 0.3)) for s in seeds]
     poor_results = dict(zip([p[:3] for p in poor], common.run_all(_one, poor), strict=True))
 

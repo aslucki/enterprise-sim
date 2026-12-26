@@ -19,7 +19,7 @@ company's while the others describe the world. The rules are in
 | Once a week | Each customer orders each of its contracted products | Average demand ±15%; the OEM on Monday morning |
 | Any working day | A B2B customer asks for a quotation | Answered within days; won or lost a few weeks later |
 | Once a year, February to April | Contracted customers ask for a lower price | Part of it is granted; what is refused costs volume |
-| Every working day, early | Production planning | Keep OEM and own products in stock (4 and 10 days of demand); build B2B to order; one work order is at most a day of line time |
+| Every working day, early | Production planning | Keep OEM and own products in stock (6 and 15 days of demand); build B2B to order; one work order is at most a day of line time |
 | Between work orders | Preventive maintenance | Each station is serviced after its interval of running hours |
 | During shifts | Lines work | OEM orders first, then B2B by due date, then stock; a work order starts only when all its parts are in stock |
 | A few hours after a truck arrives | Incoming inspection | Defective parts that are noticed are refused, returned and not paid for |
@@ -221,6 +221,11 @@ uv run opslab compare no-corrective-actions baseline
 ```
 
 The number of engineers, how long actions take and how often they succeed are company rules in the scenario.
+
+Three rules add limits and unevenness. A work order does not take exactly its nominal time (`pace_spread`). Finished
+goods have room for a number of days of each product's demand, and a line does not start more (`warehouse_days`). A
+supplier that is owed money past its date holds its deliveries (`credit_hold`). The spread and the room are
+assumptions, not figures from a source.
 
 ## Stations
 

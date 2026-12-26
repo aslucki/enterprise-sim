@@ -12,6 +12,7 @@ MAIN = 0.10
 BOOKING = (0.01, 0.02, 0.05)
 COUNTS = (0, 63, 21)  # working days between counts: never, quarterly, monthly
 SAFETY_DAYS = 10
+LOOK_BACK = 70  # days: the longest lead time, within which a count's shortage is still being made up
 
 
 def _one(seed: int, loss: float, booking: float, count: int, recorded: bool) -> dict:
@@ -27,6 +28,7 @@ def _one(seed: int, loss: float, booking: float, count: int, recorded: bool) -> 
     result = {"stopped": 0, "shown": 0}
     episode_shown = dict.fromkeys(LINES, False)
     seen = [0]
+    counted: dict[str, date] = {}  # part: when records that showed it were last found wrong
 
     def look(day, run):
         new = run.events[seen[0] :]
@@ -42,12 +44,16 @@ def _one(seed: int, loss: float, booking: float, count: int, recorded: bool) -> 
             if standing and not stopped[line]:
                 episode_shown[line] = False
             if standing:
+                missing = {
+                    p for w in queued for p, n in bom[w.product].items() if plant.part_stock[p] < n * w.qty - 1e-6
+                }
                 episode_shown[line] |= any(
                     e.activity == "part missing" and e.actor == line and e.data["shown"] for e in new
-                )
+                ) or any(p in counted and (day - counted[p]).days <= LOOK_BACK for p in missing)
                 result["stopped"] += 1
                 result["shown"] += episode_shown[line]
             stopped[line] = standing
+        counted.update({e.data["part"]: day for e in new if e.activity == "part missing" and e.data["shown"]})
 
     run = common.daily(scenario, seed, look)
     first = next((e.time.date() for e in run.events if e.activity == "part missing" and e.data["shown"]), None)

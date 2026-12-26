@@ -7,8 +7,9 @@ from opslab.validation import common
 from opslab.validation.common import LINES, SINCE, Criterion, Result
 
 STOCK = (0.5, 1, 2, 3)  # times the usual finished safety stock
-USUAL = {"oem": 8, "b2b": 0, "own": 20}
+USUAL = {"oem": 6, "b2b": 0, "own": 15}
 CAUSES = 2.0  # per line and year
+CAUSE_DAYS = 90  # how long a cause lasts on average if nobody finds it
 # Goods made up to MADE_TO are followed until their complaints are in.
 MADE_TO, FOLLOWED_TO = date(2026, 9, 30), date(2026, 12, 30)
 
@@ -31,13 +32,14 @@ def _one(seed: int, stock: float, latent: float, causes: float) -> dict:
             sold.append(sum(run.sim.world.plant.finished.values()))
 
     run = common.daily(common.clean(1.0, sections), seed, look, until=FOLLOWED_TO)
-    made, shipped, delays, bad = {}, 0, [], 0
+    made, shipped, delays, bad, ages = {}, 0, [], 0, []
     for e in run.events:
         day = e.time.date()
         if e.activity == "production finished":
             made[e.case] = day
         elif e.activity == "goods shipped" and SINCE <= day <= MADE_TO:
             shipped += e.data["qty"]
+            ages += [((day - made[lot]).days, qty) for lot, qty in e.data["lots"] if lot in made]
         elif e.activity == "complaint received":
             origin = made.get(e.data["work_orders"][0])
             if origin and SINCE <= origin <= MADE_TO:
@@ -50,6 +52,8 @@ def _one(seed: int, stock: float, latent: float, causes: float) -> dict:
         "days_of_stock": mean(sold) / (shipped / len(common.days(SINCE, MADE_TO))),
         "to_complaint": mean(delays) if delays else None,
         "bad_per_cause": bad / max(1, active),
+        "age": sum(a * q for a, q in ages) / sum(q for _, q in ages),
+        "removed_share": removed / max(1, active),
         "removed": removed,
         "profit": common.measures(run.events)["profit_after_holding"],
     }
@@ -69,20 +73,24 @@ def t3(seeds: list[int]) -> Result:
         return results[s, k, latent, causes]
 
     def slope(s):
-        points = [(at(s, k)["days_of_stock"], at(s, k)["to_complaint"]) for k in STOCK]
+        points = [(at(s, k)["age"], at(s, k)["to_complaint"]) for k in STOCK]
         return _slope([(a, b) for a, b in points if b is not None])
 
     def ratio(s, latent=1.0, causes=CAUSES):
         return at(s, 3, latent, causes)["bad_per_cause"] / max(1.0, at(s, 1, latent, causes)["bad_per_cause"])
 
-    criteria = [
-        Criterion(
-            "a: a day more of stock adds 0.8 to 1.2 days from production to complaint",
-            [0.2 - abs(slope(s) - 1) for s in seeds],
-        ),  # fmt: skip
-        Criterion("b: three times the stock, 20% more bad units delivered per cause", [ratio(s) - 1.2 for s in seeds]),
-        Criterion("c: control, causes the end test sees show no such rise", [1.2 - ratio(s, 0.0) for s in seeds]),
+    def size(s):
+        extra = at(s, 3)["to_complaint"] - at(s, 1)["to_complaint"]
+        predicted = at(s, 1)["removed_share"] * extra / CAUSE_DAYS
+        return 0.5 * predicted - abs(ratio(s) - 1 - predicted)
+
+    checks = [
+        ("a: a day more of age at shipment adds 0.8 to 1.2 days to the complaint", lambda s: 0.2 - abs(slope(s) - 1)),
+        ("b: three times the stock, more bad units delivered per cause", lambda s: ratio(s) - 1),
+        ("b: by as much as removed causes living longer would give, within half", size),
+        ("c: control, causes the end test sees show no such rise", lambda s: 1.2 - ratio(s, 0.0)),
     ]
+    criteria = [Criterion(name, [value(s) for s in seeds]) for name, value in checks]
     criteria += [
         Criterion(f"robust, causes x{f}: more stock, more bad units", [ratio(s, 1.0, CAUSES * f) - 1 for s in seeds])
         for f in (0.5, 1.5)

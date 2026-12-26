@@ -50,6 +50,7 @@ class Supply(Record):
     short_deliveries: float = 0  # chance that part of a delivery is missing and follows later
     short_share: tuple[float, float] = (0.1, 0.4)
     short_days: tuple[int, int] = (5, 15)
+    credit_hold: bool = False  # a supplier owed money past its date holds its deliveries
 
 
 class Production(Record):
@@ -58,6 +59,8 @@ class Production(Record):
     major_repair_probability: float = 0
     major_repair_hours: float = 20
     scrap_rate: float = 0  # units the line itself gets wrong
+    pace_spread: float = 0  # how much the time a work order takes varies
+    warehouse_days: float = 0  # room for finished goods, in days of each product's planned demand; 0 for no limit
     changeover_hours: float = 0  # line time lost when it goes over to another product
     use_measurements: bool = False  # take speed losses of measured lines from factory/<line>/measurement.json
     performance: dict[str, float] = {}  # by line, in place of the measured or assumed speed losses
@@ -134,7 +137,7 @@ class Policy(Record):
     quote_days: tuple[int, int] = (2, 8)  # working days to answer an enquiry
     promise_from_demand: bool = False  # quote a date from all the line has to make and the parts, not its backlog alone
     price_concession: float = 0.5  # share of a requested price reduction that is granted
-    finished_safety_days: dict[str, float] = {"oem": 8, "b2b": 0, "own": 20}
+    finished_safety_days: dict[str, float] = {"oem": 6, "b2b": 0, "own": 15}
     part_safety_days: float = 10
     part_safety_days_by_part: dict[str, float] = {}  # in place of part_safety_days
     purchase_review_days: float = 5

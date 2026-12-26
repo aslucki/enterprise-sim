@@ -33,6 +33,7 @@ def _stock(seed: int) -> dict[str, tuple[float, float]]:
         """Ends of day that a unit present from `since` and gone on `until` was counted."""
         return max(0, (min(until, date.fromordinal(UNTIL.toordinal() + 1)) - max(since, SINCE)).days)
 
+    sent: dict[tuple, list] = {}  # by order and entry: what the last shipment took, lot by lot
     for e in run.events:
         data, day = e.data, e.time.date()
         match e.activity:
@@ -42,8 +43,18 @@ def _stock(seed: int) -> dict[str, tuple[float, float]]:
             case "production finished":
                 before = data.get("booked", {"qty": 0, "scrap": 0})
                 add(data["product"], e.case, data["qty"] - data["scrap"] - before["qty"] + before["scrap"], day)
+            case "goods returned":
+                # What the customer did not keep is the end of what was taken, and goes back to the front.
+                kept = sent[e.case, data.get("entry", e.case)]
+                units = data["qty"]
+                for lot, qty in reversed(kept):
+                    back = min(qty, units)
+                    if back > 1e-6:
+                        held[data["product"]].setdefault(lot, deque()).appendleft([back, day])
+                    units -= back
             case "goods shipped":
                 product = data["product"]
+                sent[e.case, data.get("entry", e.case)] = data["lots"]
                 for lot, qty in data["lots"]:
                     queue = held[product][lot]
                     while qty > 1e-6 and queue:

@@ -46,3 +46,19 @@ def test_a_count_puts_the_records_right():
     books, plant = result.sim.books, result.sim.world.plant
     books.count(list(plant.part_stock))
     assert books.procurement().stock == pytest.approx(plant.part_stock)
+
+
+def test_a_supplier_owed_money_holds_its_deliveries():
+    result = run(supply={"credit_hold": True}, finance={"opening_cash": 100_000, "overdraft_limit": 0})
+    assert count(result.events, "supplier payment postponed") and count(result.events, "delivery held")
+
+
+def test_a_line_does_not_start_what_the_racks_have_no_room_for():
+    full = run(production={"warehouse_days": 1})
+    assert count(full.events, "production started") < count(run().events, "production started")
+
+
+def test_work_orders_do_not_all_take_their_nominal_time():
+    steady, varying = run(production={"pace_spread": 0}), run(production={"pace_spread": 0.1})
+    times = [[e.time for e in r.events if e.activity == "production finished"][:50] for r in (steady, varying)]
+    assert times[0] != times[1]

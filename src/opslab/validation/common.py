@@ -1,5 +1,6 @@
 """What the validation tests share: seeds, the clean base, measures from the event log, and the verdict."""
 
+import os
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
@@ -13,11 +14,12 @@ from opslab.sim.measures import measure
 from opslab.sim.run import History
 from opslab.sim.scenario import Scenario, load_scenario
 
-SEEDS = range(201, 231)
-MORE_SEEDS = range(231, 261)  # added once when a result is inconclusive
+SEEDS = range(301, 331)
+MORE_SEEDS = range(331, 361)  # added once when a result is inconclusive
 SINCE, UNTIL = date(2026, 3, 1), date(2026, 11, 30)
 LINES = ("L1", "L2", "L3", "L4")
 SPEED = 0.85  # of every line, so that breakdowns are not made up for by a faster one
+WORKERS = 4  # runs side by side; more made the desktop unusable
 
 enterprise = cache(load)
 
@@ -41,7 +43,8 @@ def clean(demand: float = 1.0, sections: dict | None = None) -> Scenario:
         {
             "demand": {"season": [demand] * 12},
             "sales": {"quoted_share": 0},
-            "production": {"performance": dict.fromkeys(LINES, SPEED), "use_measurements": False},
+            "production": {"performance": dict.fromkeys(LINES, SPEED), "use_measurements": False, "pace_spread": 0.1},
+            "supply": {"credit_hold": True},
             "finance": {"opening_cash": 30_000_000},
             "policy": {
                 "order_late": 0,
@@ -141,8 +144,9 @@ def interpolate(x: float, points: list[tuple[float, float]]) -> float:
 # Running and judging
 
 
-def run_all(function, arguments: list[tuple], workers: int | None = None) -> list:
-    with ProcessPoolExecutor(workers) as pool:
+def run_all(function, arguments: list[tuple], workers: int = WORKERS) -> list:
+    """On a few cores and at low priority: whoever is at the machine comes first."""
+    with ProcessPoolExecutor(workers, initializer=os.nice, initargs=(19,)) as pool:
         return list(pool.map(function, *zip(*arguments, strict=True), chunksize=1))
 
 

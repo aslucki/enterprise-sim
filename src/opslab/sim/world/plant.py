@@ -4,7 +4,7 @@ import math
 import random
 from collections import Counter, deque
 
-from opslab import measure
+from opslab import economics, measure
 from opslab.profile import Line, Station
 from opslab.sim.calendar import schedule
 from opslab.sim.handover import Handover
@@ -24,6 +24,8 @@ class Plant:
         self.handovers = sorted(handovers, key=lambda h: h.start)
         self.products = {p.id: p for p in enterprise.products}
         self.lines = {line.id: line for line in enterprise.lines}
+        days = enterprise.company.working_days_per_year
+        self.daily_demand = {p: q / days for p, q in economics.demand(enterprise).items()}
         # Running minutes since each station was last serviced. A new year does not start with a fresh plant.
         self.wear = {
             s.id: kernel.chance[line.id].uniform(0, s.service_every * 60)
@@ -128,6 +130,12 @@ class Plant:
         bom = self.products[work.product].bom
         return all(self.part_stock[part] >= per_unit * work.qty - 1e-6 for part, per_unit in bom.items())
 
+    def _has_room(self, work: WorkOrder) -> bool:
+        """Whether the racks for this product are not yet full."""
+        days = self.scenario.production.warehouse_days
+        held = self.finished[work.product] + self.in_production[work.product]
+        return not days or held < days * self.daily_demand[work.product]
+
     def run_line(self, line: Line):
         hours = self.enterprise.company.hours_per_shift
         waiting_since = None
@@ -139,7 +147,7 @@ class Plant:
                 # Run elsewhere, the line can work outside its shifts.
                 opening = max(self.kernel.now, handover.start)
             yield self.kernel.until(opening)
-            queued = self.company.queued(line.id)
+            queued = [w for w in self.company.queued(line.id) if self._has_room(w)]
             ready = [w for w in queued if self._has_parts(w)]
             if self.scenario.stock != StockErrors():
                 for work in queued:
@@ -153,7 +161,7 @@ class Plant:
                 yield from self.service(line)
                 # Another line may have taken the parts while this one was being serviced.
                 waiting = self.company.queued(line.id)
-                ready = [w for w in ready if w in waiting and self._has_parts(w)]
+                ready = [w for w in ready if w in waiting and self._has_parts(w) and self._has_room(w)]
                 if not ready:
                     continue
             work = self.company.next_work(ready)
@@ -237,6 +245,10 @@ class Plant:
 
         # Positions nobody can fill slow the lines down.
         remaining = work.qty * product.cycle_time / self._speed(line) / self.people.cover[OPERATORS] / 60
+        if rules.pace_spread:
+            # Drawn for the order, so that runs with different rules meet the same slow and fast ones.
+            pace = random.Random(f"{kernel.seed}-pace-{work.id}")
+            remaining *= pace.lognormvariate(-(rules.pace_spread**2) / 2, rules.pace_spread)
         per_unit = remaining / work.qty
         segments = []
         elsewhere = elsewhere_bad = 0  # units made during handovers

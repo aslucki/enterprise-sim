@@ -193,6 +193,12 @@ class Suppliers:
         def arrive():
             # Not if it was moved, or cancelled, since this was arranged.
             if delivery.arrival == moment and self.open.get(delivery.id) is delivery:
+                if self.scenario.supply.credit_hold and self.company.owes(delivery.supplier):
+                    later = working_day_from(self.kernel.now.date() + timedelta(days=7))
+                    delivery.arrival = self.kernel.moment(later, 7, 180)
+                    self.kernel.emit("delivery held", delivery.id, "supplier", supplier=delivery.supplier)
+                    self._expect(delivery)
+                    return
                 del self.open[delivery.id]
                 self.unloading[delivery.id] = delivery
                 self.company.goods_arrived(delivery)

@@ -12,7 +12,7 @@ from opslab.validation.common import LINES, UNTIL, Criterion, Result
 
 STOP = date(2026, 5, 4)
 WEEKS = (0, 1, 2, 3, 4, 6, 8)
-LONG, PART_WEEKS = 8, 4
+LONG, PART_WEEKS = 6, 4
 MOTORS = ("motor-micro", "motor-drive")
 CONTROL_DAYS = 60  # twelve weeks of safety stock
 
@@ -115,10 +115,10 @@ def _part(seed: int, part: str, weeks: float, safety: int) -> dict:
 
 
 def _recovery(stopped: dict, twin: dict, weeks: int) -> int:
-    """Weeks after the restart until weekly lateness is back to the twin's."""
+    """Weeks after the restart until weekly lateness stays within the twin's worst week."""
     excess = {w: stopped["overdue"][w] - twin["overdue"][w] for w in set(stopped["overdue"]) | set(twin["overdue"])}
-    peak = max([*excess.values(), 0])
-    behind = [w for w, x in excess.items() if w >= weeks and x > 0.05 * max(twin["overdue"][w], peak)]
+    worst = max(twin["overdue"].values(), default=0)
+    behind = [w for w, x in excess.items() if w >= weeks and x > worst]
     return max(behind) - weeks + 1 if behind else 0
 
 

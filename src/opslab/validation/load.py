@@ -17,6 +17,7 @@ def _scenario(demand: float, regime: str, scale: float):
     sections = {"production": {"hours_between_breakdowns": between / scale, "repair_hours": repair}}
     if regime == "none":
         sections["demand"] = {"spread": 0}
+        sections["production"]["pace_spread"] = 0
     return common.clean(demand, sections)
 
 

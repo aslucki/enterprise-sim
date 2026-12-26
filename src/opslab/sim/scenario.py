@@ -151,6 +151,7 @@ class Policy(Record):
     final_detection: float = 0.997  # share of bad units stopped at end of line
     corrective_actions: bool = True
     lot_days: float = 1.0  # the most one work order holds, in days of its line's time
+    fixed_lots: bool = False  # a work order is always `lot_days` of line time, however little is wanted
     count_every_days: int = 0  # working days between stock counts of all parts; 0 for never
     quality_engineers: int = 3  # corrective actions worked on at once; others wait
     action_days: tuple[int, int] = (7, 25)

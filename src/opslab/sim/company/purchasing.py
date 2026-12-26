@@ -23,7 +23,7 @@ class Purchasing:
         self.mail_done: Counter = Counter()  # messages read, by day
         self.chased: dict[str, date] = {}  # when an overdue order was last asked about
         self.held = Counter()  # decided, not yet ordered
-        self.missing_seen: set = set()  # (part, day) already reported by the lines
+        self.missing_seen: set = set()  # (line, part, day) already reported by the lines
         self.days_since_count = 0
 
     def records(self) -> Procurement:
@@ -35,7 +35,7 @@ class Purchasing:
     def part_missing(self, line: str, part: str, needed: float) -> None:
         """A line finds less of a part than a work order takes. Where the records say it is there, somebody counts
         the next morning."""
-        key = part, self.kernel.now.date()
+        key = line, part, self.kernel.now.date()
         if key in self.missing_seen:
             return
         self.missing_seen.add(key)

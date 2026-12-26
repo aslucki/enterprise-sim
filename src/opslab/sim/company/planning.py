@@ -122,6 +122,11 @@ class Planning:
                     scheduled[product],
                     self._max_lot(product),
                 )
+                if self.company.policy.fixed_lots:
+                    short = (
+                        wanted[product] + self.safety(product) + early[product] - finished[product] - scheduled[product]
+                    )
+                    qty = max(policy.SMALLEST_LOT, int(self._max_lot(product))) if short > 0 else 0
                 if qty and parts is not None:
                     qty = self._take_parts(product, qty, parts)
                 if not qty:

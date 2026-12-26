@@ -33,6 +33,7 @@ from opslab.mes.client import Mes, MesError
 from opslab.profile import DEFAULT_PATH, Enterprise, load
 from opslab.sim.run import compare, read_log, report, simulate
 from opslab.sim.scenario import load_scenario
+from opslab.validation import report as report_of_validation
 
 
 def summary(path: Path) -> str:
@@ -226,6 +227,8 @@ def main() -> None:
     command = commands.add_parser("snapshot", help="keep the company as it stands, or go back to it")
     command.add_argument("action", choices=["save", "restore"])
     command.add_argument("name")
+    command = commands.add_parser("validate", help="test whether known phenomena appear (docs/validation.md)")
+    command.add_argument("tests", nargs="*", help="K1 K2 T1 ... T6; all, written to docs/, when none are named")
     command = commands.add_parser("compare", help="run scenarios side by side, without ERPNext")
     command.add_argument("scenarios", nargs="+")
     command.add_argument("--seeds", type=int, default=5, help="runs to average per scenario")
@@ -273,6 +276,11 @@ def main() -> None:
     elif args.command == "baseline":
         baseline.PATH.write_text(baseline.report(load(), range(1, args.runs + 1), lambda name: print(name, flush=True)))
         print(f"written to {baseline.PATH}")
+    elif args.command == "validate":
+        unknown = set(args.tests) - set(report_of_validation.TESTS)
+        if unknown:
+            sys.exit(f"error: no such test: {', '.join(sorted(unknown))}")
+        report_of_validation.write(args.tests or list(report_of_validation.TESTS))
     elif args.command == "inspect":
         label = args.label or ("anomaly-dinov2" if args.method == "anomaly" else
                                args.model + ("-compared" if args.reference else "-alone"))  # fmt: skip

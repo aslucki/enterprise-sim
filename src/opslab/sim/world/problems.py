@@ -12,6 +12,7 @@ class Problem:
     share: float  # line: extra scrap; supplier: chance that a lot is defective
     station: str = ""
     removed: bool = False
+    latent: bool = False  # what it spoils passes the end-of-line test
 
 
 def history(seed: int, target: str, per_year: float, share: tuple[float, float], days: tuple[int, int], start: date,

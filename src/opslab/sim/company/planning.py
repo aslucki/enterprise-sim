@@ -99,7 +99,7 @@ class Planning:
         p = self.products[product]
         line = self.lines[p.line]
         hours = line.shifts * self.enterprise.company.hours_per_shift
-        return hours * 3600 * line.oee / p.cycle_time
+        return hours * 3600 * line.oee / p.cycle_time * self.company.policy.lot_days
 
     def plan_production(self) -> None:
         if not self.company.does("planning.release"):

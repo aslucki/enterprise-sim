@@ -71,6 +71,7 @@ class Company:
         self.queued = self.planning.queued
         self.next_work = self.planning.next_work
         self.work_started = self.planning.work_started
+        self.part_missing = self.purchasing.part_missing
         self.service_due = self.planning.service_due
         self.final_detection = self.quality.final_detection
         self.stocked = self.finance.scrapped

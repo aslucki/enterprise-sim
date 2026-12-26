@@ -84,6 +84,7 @@ class Logistics:
             if sorted_out:
                 rejected[part] = sorted_out
             company.plant.store(part, case, qty - sorted_out, share)
+            company.books.received(part, qty - sorted_out)
         refused = sum(qty * self.parts[part].price * delivery.factor for part, qty in rejected.items())
         payable *= (value - refused) / value
         value -= refused

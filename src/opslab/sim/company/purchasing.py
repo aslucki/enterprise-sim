@@ -23,10 +23,33 @@ class Purchasing:
         self.mail_done: Counter = Counter()  # messages read, by day
         self.chased: dict[str, date] = {}  # when an overdue order was last asked about
         self.held = Counter()  # decided, not yet ordered
+        self.missing_seen: set = set()  # (part, day) already reported by the lines
+        self.days_since_count = 0
 
     def records(self) -> Procurement:
         company = self.company
         return company.records.procurement(self.kernel.now) if company.records else company.books.procurement()
+
+    # Stock records
+
+    def part_missing(self, line: str, part: str, needed: float) -> None:
+        """A line finds less of a part than a work order takes. Where the records say it is there, somebody counts
+        the next morning."""
+        key = part, self.kernel.now.date()
+        if key in self.missing_seen:
+            return
+        self.missing_seen.add(key)
+        shown = self.records().stock.get(part, 0) >= needed
+        self.kernel.emit("part missing", self.kernel.next_id("MISS"), line, part=part, shown=shown)
+        if shown:
+            day = working_day_from(self.kernel.now.date() + timedelta(days=1))
+            self.kernel.later(self.kernel.moment(day, 7, stream="booking"), lambda: self.company.books.count([part]))
+
+    def count_stock(self) -> None:
+        self.days_since_count += 1
+        if self.days_since_count >= self.company.policy.count_every_days:
+            self.days_since_count = 0
+            self.company.books.count(list(self.parts))
 
     # Ordering
 

@@ -12,6 +12,25 @@ class Books:
     def __init__(self, enterprise, world, company):
         self.products = {p.id: p for p in enterprise.products}
         self.world, self.company = world, company
+        self.errors = world.plant.scenario.stock
+        self.misbooked = Counter()  # by part: booked in above what came
+        self.corrected = Counter()  # by part: differences that counts have removed
+
+    def received(self, part: str, qty: float) -> None:
+        """The warehouse books a receipt, now and then wrongly."""
+        if not self.errors.booking_errors:
+            return
+        chance = self.company.kernel.chance["booking"]
+        wrong, size, up = chance.random(), chance.uniform(*self.errors.booking_error_size), chance.random() < 0.5
+        if wrong < self.errors.booking_errors:
+            self.misbooked[part] += qty * size * (1 if up else -1)
+
+    def count(self, parts: list[str]) -> None:
+        for part in parts:
+            self.corrected[part] = self.world.plant.vanished[part] + self.misbooked[part]
+
+    def _recorded(self, part: str, on_shelf: float) -> float:
+        return on_shelf + self.world.plant.vanished[part] + self.misbooked[part] - self.corrected[part]
 
     def procurement(self) -> Procurement:
         reserved = Counter()
@@ -24,7 +43,8 @@ class Books:
             for d in (suppliers.open | suppliers.unloading).values()
             for part in d.quantities | d.missing
         ]
-        return Procurement(dict(self.world.plant.part_stock), dict(reserved), lines)
+        stock = {part: self._recorded(part, qty) for part, qty in self.world.plant.part_stock.items()}
+        return Procurement(stock, dict(reserved), lines)
 
     def on_order(self) -> list:
         """Deliveries still to leave the supplier, as (date on the order, supplier, price factor, quantities)."""

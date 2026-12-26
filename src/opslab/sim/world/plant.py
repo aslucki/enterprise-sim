@@ -1,6 +1,7 @@
 """Goods and machines: stock and its lots, lines that run, break down and drift, and what goes wrong inside them."""
 
 import math
+import random
 from collections import Counter, deque
 
 from opslab import measure
@@ -9,6 +10,7 @@ from opslab.sim.calendar import schedule
 from opslab.sim.handover import Handover
 from opslab.sim.interface import WorkOrder
 from opslab.sim.kernel import START, Kernel
+from opslab.sim.scenario import StockErrors
 from opslab.sim.world import problems
 from opslab.sim.world.staff import OPERATORS
 
@@ -48,6 +50,13 @@ class Plant:
                                    quality.problem_days, START)
             for s in enterprise.suppliers
         }  # fmt: skip
+        if quality.latent_share:
+            for line in enterprise.lines:
+                chance = random.Random(f"{kernel.seed}-latent-{line.id}")
+                for problem in self.problems[line.id]:
+                    problem.latent = chance.random() < quality.latent_share
+        self.vanished = Counter()  # parts gone without anyone writing it down
+        self.last_made: dict[str, str] = {}  # by line: the product it is set up for
 
     # Stock
 
@@ -58,7 +67,15 @@ class Plant:
 
     def consume(self, part: str, qty: float) -> list[tuple[str, float, float]]:
         self.part_stock[part] -= qty
-        return _take(self.part_lots[part], qty)
+        taken = _take(self.part_lots[part], qty)
+        errors = self.scenario.stock
+        if errors.loss_rate:
+            lost = min(self.part_stock[part], qty * errors.loss_rate * self.kernel.chance["losses"].uniform(0.5, 1.5))
+            self.part_stock[part] -= lost
+            _take(self.part_lots[part], lost)
+            if not errors.loss_recorded:
+                self.vanished[part] += lost
+        return taken
 
     def store(self, part: str, lot: str, qty: float, defective: float) -> None:
         self.part_stock[part] += qty
@@ -124,6 +141,9 @@ class Plant:
             yield self.kernel.until(opening)
             queued = self.company.queued(line.id)
             ready = [w for w in queued if self._has_parts(w)]
+            if self.scenario.stock != StockErrors():
+                for work in queued:
+                    self._report_missing(line, work)
             if queued and not ready:
                 waiting_since = waiting_since or self.kernel.now
             if not ready:
@@ -144,6 +164,11 @@ class Plant:
                 self.kernel.emit("line waited for parts", self.kernel.next_id("WAIT"), line.id, hours=round(lost, 2))
                 waiting_since = None
             yield from self.make(line, work)
+
+    def _report_missing(self, line: Line, work: WorkOrder) -> None:
+        for part, per_unit in self.products[work.product].bom.items():
+            if self.part_stock[part] < per_unit * work.qty - 1e-6:
+                self.company.part_missing(line.id, part, per_unit * work.qty)
 
     def _handover(self, line_id: str) -> Handover | None:
         """The current or next time the line is run elsewhere."""
@@ -203,6 +228,11 @@ class Plant:
         self.in_production[work.product] += work.qty
         lots = {part: [[lot, round(qty, 3)] for lot, qty, _ in taken] for part, taken in used.items()}
         drift = self._problem(line.id)
+        if rules.changeover_hours and self.last_made.get(line.id, work.product) != work.product:
+            stretch = schedule(kernel.now, rules.changeover_hours * 60, line.shifts, hours)
+            yield kernel.until(stretch[-1][1])
+            kernel.emit("line changed over", kernel.next_id("CO"), line.id, hours=rules.changeover_hours)
+        self.last_made[line.id] = work.product
         kernel.emit("production started", work.id, line.id, product=work.product, qty=work.qty, lots=lots)
 
         # Positions nobody can fill slow the lines down.
@@ -271,13 +301,16 @@ class Plant:
             sum(q * share for _, q, share in taken) / (product.bom[p] * work.qty) for p, taken in used.items()
         )
         # For units made elsewhere the bad ones were counted there.
-        own = rules.scrap_rate * chance.uniform(0.5, 1.5) + (drift.share if drift else 0.0)
+        seen = drift.share if drift and not drift.latent else 0.0
+        hidden = drift.share if drift and drift.latent else 0.0
+        own = rules.scrap_rate * chance.uniform(0.5, 1.5) + seen
         bad = (work.qty - elsewhere) * min(0.5, own + from_parts)
         # With inspectors missing, more bad units get past the end of the line.
         missed = (1 - self.company.final_detection()) * (1 + 10 * (1 - self.people.cover["quality"]))
         found = round(bad * max(0.0, 1 - missed))
         scrap = found + elsewhere_bad
-        self._receive(work, work.qty - booked, scrap - booked_bad, escaped=max(0.0, bad - found))
+        escaped = max(0.0, bad - found) + (work.qty - elsewhere) * hidden
+        self._receive(work, work.qty - booked, scrap - booked_bad, escaped=escaped)
         data = {"product": work.product, "qty": work.qty, "scrap": scrap, "segments": segments}
         if booked:
             data["booked"] = {"qty": booked, "scrap": booked_bad}

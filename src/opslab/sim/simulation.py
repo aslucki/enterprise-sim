@@ -96,6 +96,8 @@ class Simulation:
         if policy.expedite or policy.second_source:
             kernel.daily(8, company.purchasing.watch_supply)
         kernel.daily(5, company.planning.plan_production)
+        if policy.count_every_days:
+            kernel.daily(4, company.purchasing.count_stock, stream="booking")
         if "planning.release" in company.cutover:
             for hour in (7, 13):
                 kernel.daily(hour, company.planning.review_drafts, stream="planner")

@@ -4,6 +4,7 @@ from math import ceil
 
 PURCHASE_LOT = 500
 PRODUCTION_LOT = 100
+SMALLEST_LOT = 10  # what a work order may be cut to when lots are limited to very little
 PRIORITY = {"oem": 0, "b2b": 1, "own": 2}
 
 
@@ -12,7 +13,7 @@ def production_quantity(open_orders: float, safety: float, stock: float, schedul
     shortfall = open_orders + safety - stock - scheduled
     if shortfall <= 0:
         return 0
-    lot = min(ceil(shortfall / PRODUCTION_LOT) * PRODUCTION_LOT, max(PRODUCTION_LOT, int(max_lot)))
+    lot = min(ceil(shortfall / PRODUCTION_LOT) * PRODUCTION_LOT, max(SMALLEST_LOT, int(max_lot)))
     # Without a waiting order, a very small top-up of safety stock is not worth a work order.
     return 0 if lot < 0.2 * max_lot and open_orders <= stock + scheduled else lot
 

@@ -58,6 +58,7 @@ class Production(Record):
     major_repair_probability: float = 0
     major_repair_hours: float = 20
     scrap_rate: float = 0  # units the line itself gets wrong
+    changeover_hours: float = 0  # line time lost when it goes over to another product
     use_measurements: bool = False  # take speed losses of measured lines from factory/<line>/measurement.json
     performance: dict[str, float] = {}  # by line, in place of the measured or assumed speed losses
 
@@ -71,6 +72,16 @@ class Quality(Record):
     supplier_problems: float = 0  # per supplier and year
     supplier_problem_lots: float = 0.5  # chance that a lot is defective meanwhile
     problem_days: tuple[int, int] = (30, 150)  # how long one lasts if nobody finds it
+    latent_share: float = 0  # of line problems: the end-of-line test does not see what they spoil
+
+
+class StockErrors(Record):
+    """Why the records of parts may differ from the shelves."""
+
+    loss_rate: float = 0  # parts that disappear, as a share of those used
+    loss_recorded: bool = False
+    booking_errors: float = 0  # share of receipts booked with a wrong quantity
+    booking_error_size: tuple[float, float] = (0.1, 0.5)  # of the quantity received, either way
 
 
 class Payments(Record):
@@ -139,6 +150,8 @@ class Policy(Record):
     incoming_detection: float = 0.8  # chance that incoming inspection notices a defective lot
     final_detection: float = 0.997  # share of bad units stopped at end of line
     corrective_actions: bool = True
+    lot_days: float = 1.0  # the most one work order holds, in days of its line's time
+    count_every_days: int = 0  # working days between stock counts of all parts; 0 for never
     quality_engineers: int = 3  # corrective actions worked on at once; others wait
     action_days: tuple[int, int] = (7, 25)
     action_success: float = 0.7  # chance that an action finds and removes a cause that is there
@@ -154,6 +167,7 @@ class Scenario(Record):
     supply: Supply = Supply()
     production: Production = Production()
     quality: Quality = Quality()
+    stock: StockErrors = StockErrors()
     payments: Payments = Payments()
     penalties: Penalties = Penalties()
     policy: Policy = Policy()

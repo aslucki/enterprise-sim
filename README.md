@@ -13,8 +13,12 @@ Requires [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv run opslab summary   # validates the definition and prints revenue, margins and line utilization
+uv run opslab simulate --no-erp --scenario motor-crisis   # one year of the company, in seconds
+uv run opslab compare baseline motor-crisis               # two circumstances side by side
 uv run pytest
 ```
+
+These need no Docker and no ERPNext.
 
 ## Start everything
 
@@ -131,3 +135,8 @@ An operator's screen for the 3D line with alarms, in FUXA: see [docs/scada.md](d
 | [reference/](reference/) | External reference data |
 | [scenarios/](scenarios/) | What goes wrong and which rules the company follows |
 | [src/opslab/](src/opslab/) | Validation, simulation and ERPNext integration |
+
+## Licence
+
+[MIT](LICENSE): use, change and share it, including commercially. The licence does not cover the data and software
+the experiments download or start, such as AutoVI, ERPNext or Open Industry Project, which have their own.

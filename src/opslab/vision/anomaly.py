@@ -33,10 +33,9 @@ class Detector:
             tokens = self.model(tensor).last_hidden_state[0, 1:]
         return torch.nn.functional.normalize(tokens, dim=1)
 
-    def fit(self, references: list[Path], limit: int = 100) -> None:
-        """Remember the patches of up to `limit` good images, evenly spread over those there are."""
-        chosen = references[:: max(1, len(references) // limit)][:limit]
-        self.memory = torch.cat([self._features(p) for p in chosen])
+    def fit(self, references: list[Path]) -> None:
+        """Remember the patches of these good images."""
+        self.memory = torch.cat([self._features(p) for p in references])
 
     def score(self, path: Path) -> float:
         """Mean distance of the most unusual 1 % of patches: a defect is small, so an average would hide it."""

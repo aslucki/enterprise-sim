@@ -8,7 +8,7 @@ from pathlib import Path
 import yaml
 
 from opslab.vision import score
-from opslab.vision.dataset import Category, categories
+from opslab.vision.dataset import Category, categories, split
 
 TASKS = Path(__file__).resolve().parent / "tasks.yaml"
 RESULTS = Path(__file__).resolve().parents[3] / "data" / "vision" / "results"
@@ -25,23 +25,26 @@ def _timed(call) -> tuple[float, float]:
     return value, time.perf_counter() - started
 
 
-def anomaly(category: Category, detector) -> list[dict]:
-    detector.fit(category.references)
+def anomaly(category: Category, detector) -> tuple[list[dict], list[float]]:
+    """The records of the test images and the scores of the good images kept aside for the threshold."""
+    learnt, aside = split(category.references)
+    detector.fit(learnt)
     records = []
     for sample in category.test:
         value, seconds = _timed(lambda s=sample: detector.score(s.path))
         records.append({"image": sample.path.name, "kind": sample.kind, "score": value, "seconds": seconds})
-    return records
+    return records, [detector.score(p) for p in aside]
 
 
-def words(category: Category, model, task: str, with_reference: bool) -> list[dict]:
-    reference = category.references[0] if with_reference else None
+def words(category: Category, model, task: str, with_reference: bool) -> tuple[list[dict], list[float]]:
+    learnt, aside = split(category.references)
+    reference = learnt[0] if with_reference else None
     records = []
     for sample in category.test:
         value, seconds = _timed(lambda s=sample: model.score(s.path, task, reference))
         records.append({"image": sample.path.name, "kind": sample.kind, "score": value, "answer": value > 0.5,
                         "seconds": seconds})  # fmt: skip
-    return records
+    return records, [model.score(p, task, reference) for p in aside]
 
 
 def table(results: dict[str, dict]) -> str:
@@ -69,14 +72,17 @@ def inspect(data: Path, label: str, method: str, model: str, url: str, reference
         described, asked = tasks(), Model(model, url)
         if missing := [c.name for c in chosen if c.name not in described]:
             raise ValueError(f"{TASKS.name} says nothing about {missing}")
-    results, every = {}, {}
+    results, every, calibration = {}, {}, {}
     for category in chosen:
         log(f"{category.name}: {len(category.test)} images")
         if method == "anomaly":
-            records = anomaly(category, detector)
+            records, aside = anomaly(category, detector)
         else:
-            records = words(category, asked, described[category.name], reference)
-        every[category.name], results[category.name] = records, score.summary(records)
+            records, aside = words(category, asked, described[category.name], reference)
+        every[category.name], calibration[category.name] = records, aside
+        results[category.name] = score.summary(records, aside)
     RESULTS.mkdir(parents=True, exist_ok=True)
-    (RESULTS / f"{label}.json").write_text(json.dumps({"label": label, "records": every, "summary": results}))
+    (RESULTS / f"{label}.json").write_text(
+        json.dumps({"label": label, "records": every, "calibration": calibration, "summary": results})
+    )
     return table(results)

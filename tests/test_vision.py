@@ -7,16 +7,23 @@ from opslab.vision.dataset import categories
 from opslab.vision.vlm import p_yes
 
 
-def test_scores_that_separate_good_from_defective_miss_nothing():
+def test_scores_that_separate_good_from_defective_have_an_area_of_one():
     assert score.auroc([0.1, 0.2], [0.8, 0.9]) == 1
-    assert score.miss_rate([0.1, 0.2], [0.8, 0.9], 0.01) == 0
     assert score.auroc([0.5, 0.5], [0.5, 0.5]) == 0.5
 
 
-def test_allowing_more_good_parts_to_be_thrown_out_lets_fewer_defects_through():
-    good = [i / 100 for i in range(100)]
-    bad = [0.90, 0.93, 0.97, 0.995]
-    assert score.miss_rate(good, bad, 0.01) > score.miss_rate(good, bad, 0.10)
+def test_the_threshold_lets_at_most_the_given_share_of_calibration_images_past():
+    calibration = [i / 100 for i in range(100)]
+    cut = score.threshold(calibration, 0.05)
+    assert sum(value > cut for value in calibration) == 5
+
+
+def test_the_figures_of_decisions():
+    said, actual = [True, True, False, False, False], [True, False, True, False, False]
+    found = score.decisions(said, actual)
+    assert found["accuracy"] == 0.6
+    assert (found["precision"], found["recall"], found["f1"]) == (0.5, 0.5, 0.5)
+    assert abs(found["specificity"] - 2 / 3) < 1e-9
 
 
 def test_the_weight_of_yes_is_read_from_the_likeliest_words():

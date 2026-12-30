@@ -24,6 +24,13 @@ class Category:
     test: list[Sample]
 
 
+def split(references: list[Path], limit: int = 100) -> tuple[list[Path], list[Path]]:
+    """The good training images a model may learn from, up to `limit` evenly spread over those there are, and the
+    rest, kept aside to set its threshold on."""
+    chosen = references[:: max(1, len(references) // limit)][:limit]
+    return chosen, [p for p in references if p not in set(chosen)]
+
+
 def _images(folder: Path) -> list[Path]:
     return sorted(p for p in folder.rglob("*") if p.suffix.lower() in IMAGES)
 

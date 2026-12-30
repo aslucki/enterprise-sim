@@ -8,6 +8,8 @@
   },
   "private": true,
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.2",
+    "@fontsource-variable/source-serif-4": "^6.0.3",
     "@remotion/cli": "4.0.551",
     "puppeteer-core": "^26.3.0",
     "react": "19.3.1",

@@ -1,5 +1,4 @@
 import { Series } from "remotion";
-import * as H from "./howto";
 import * as S from "./scenes";
 
 export const FPS = 30;
@@ -7,48 +6,50 @@ export const FPS = 30;
 // Seconds each scene stays up.
 const scenes: [number, React.ReactNode][] = [
   [5, <S.Title />],
-  [8, <S.Company />],
-  [10, <S.TwoHalves />],
-  [9, <H.Day />],
-  [10, <H.Loop />],
-  [9, <H.Does />],
-  [8, <S.Systems />],
-  [5, <S.Screen file="sales-orders.png" title="Sales orders in ERPNext" />],
+  [7, <S.Question />],
+  [6, <S.Company />],
+  [8, <S.Halves />],
+  [9, <S.Flow />],
   [
     5,
     <S.Screen
       file="purchase-order.png"
-      title="A purchase order to a supplier"
+      title="It runs on real software"
+      note="A purchase order the simulated company created in ERPNext"
     />,
   ],
-  [5, <S.Screen file="work-orders.png" title="Work orders for the lines" />],
-  [10, <S.Mail />],
-  [12, <S.Journey />],
   [
-    12,
-    <H.Line
+    4,
+    <S.Screen
+      file="work-orders.png"
+      title="It runs on real software"
+      note="Work orders for the four lines"
+    />,
+  ],
+  [8, <S.Mail />],
+  [
+    9,
+    <S.Line
       file="line-overview.mp4"
-      title="Line L2 in 3D: gear motors"
-      note="A physical simulation in Open Industry Project: belt, sensors, stops, five stations"
+      title="One line is also simulated in 3D"
+      note="Open Industry Project, a control program in Structured Text, signals over OPC UA"
     />,
   ],
   [
-    16,
-    <H.Line
+    11,
+    <S.Line
       file="line-stations.mp4"
       title="Unit by unit"
-      note="Each machine takes its own time, lights show its state, bad units are pushed off at the end"
+      note="Each station takes its own time and now and then jams; bad units are pushed off"
     />,
   ],
-  [11, <H.Control />],
-  [13, <S.Disruption />],
-  [12, <S.Experiment />],
-  [9, <H.Start />],
-  [10, <H.Describe />],
-  [11, <H.Compare />],
-  [8, <H.Replay />],
-  [9, <S.Outside />],
-  [7, <S.Limits />],
+  [7, <S.TwoRuns />],
+  [10, <S.Stop />],
+  [9, <S.Checked />],
+  [10, <S.HelpWithMail />],
+  [10, <S.Stations />],
+  [7, <S.TryIt />],
+  [5, <S.End />],
 ];
 
 export const duration = scenes.reduce(

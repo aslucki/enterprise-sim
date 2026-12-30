@@ -113,7 +113,12 @@ class Sales:
         if order.quotation or not wrong:
             return entry, False
         others = [p for p in self.customers[order.customer].demand if p != order.product]
-        kind = chance.choice(["quantity", "date", "price", "duplicate", *(["product"] if others else [])])
+        kinds = ["quantity", "date", "price", "duplicate", *(["product"] if others else [])]
+        if only := self.company.policy.order_mistake_kinds:
+            kinds = [k for k in kinds if k in only]
+            if not kinds:
+                return entry, False
+        kind = chance.choice(kinds)
         match kind:
             case "quantity":
                 entry.qty = _transposed(entry.qty, chance)

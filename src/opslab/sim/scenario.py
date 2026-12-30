@@ -148,6 +148,7 @@ class Policy(Record):
     sequence_by_cover: bool = False  # among orders nobody waits for, make what runs out soonest first
     service_interval_factor: float = 1.0  # above 1 postpones preventive maintenance
     order_mistyped: float = 0.01  # share of customer orders typed into the order book with a mistake
+    order_mistake_kinds: tuple[str, ...] = ()  # of the mistakes made, only these; empty for every kind
     draft_error_caught: float = 0.8  # chance that the clerk sees a draft order differs from what was asked
     draft_passed_over: float = 0.1  # share of drafts prepared for them that a planner leaves until the next review
     incoming_detection: float = 0.8  # chance that incoming inspection notices a defective lot

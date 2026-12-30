@@ -1,6 +1,6 @@
 # Explainer video
 
-A two minute, silent video of what the simulator is, what it has shown so far and how to try it, made with [Remotion](https://www.remotion.dev/) (free for
+A two minute, silent video of what happens inside the simulator, made with [Remotion](https://www.remotion.dev/) (free for
 individuals and small teams; check its licence before other use).
 
 The figures come from the simulator and the screens from the running systems, so they are generated, not committed.
@@ -8,7 +8,6 @@ From the repository root, with ERPNext and the mail server holding a run (docs/e
 
 ```bash
 (cd video && npm install)
-uv run python -m opslab.validation.line stations                       # once, about 100 minutes
 uv run python video/scripts/data.py                                    # a minute, no ERPNext needed
 uv run python video/scripts/mail.py
 node --env-file=infra/erpnext/.env video/scripts/capture.mjs           # needs Google Chrome

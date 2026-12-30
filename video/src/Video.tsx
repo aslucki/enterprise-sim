@@ -6,50 +6,54 @@ export const FPS = 30;
 // Seconds each scene stays up.
 const scenes: [number, React.ReactNode][] = [
   [5, <S.Title />],
-  [7, <S.Question />],
-  [6, <S.Company />],
-  [8, <S.Halves />],
-  [9, <S.Flow />],
+  [9, <S.Halves />],
+  [18, <S.Day />],
   [
     5,
     <S.Screen
-      file="purchase-order.png"
-      title="It runs on real software"
-      note="A purchase order the simulated company created in ERPNext"
+      file="sales-orders.png"
+      title="The records are in a real ERP system"
+      note="ERPNext: customer orders"
     />,
   ],
   [
     4,
     <S.Screen
       file="work-orders.png"
-      title="It runs on real software"
-      note="Work orders for the four lines"
+      title="The records are in a real ERP system"
+      note="ERPNext: work orders for the lines"
+    />,
+  ],
+  [
+    4,
+    <S.Screen
+      file="purchase-order.png"
+      title="The records are in a real ERP system"
+      note="ERPNext: a purchase order to a supplier"
     />,
   ],
   [8, <S.Mail />],
+  [11, <S.Journey />],
   [
     9,
     <S.Line
       file="line-overview.mp4"
-      title="One line is also simulated in 3D"
-      note="Open Industry Project, a control program in Structured Text, signals over OPC UA"
+      title="One of the lines also runs in 3D"
+      note="Gear motors pass five stations, controlled by a PLC program"
     />,
   ],
   [
-    11,
+    12,
     <S.Line
       file="line-stations.mp4"
       title="Unit by unit"
-      note="Each station takes its own time and now and then jams; bad units are pushed off"
+      note="Each station takes its own time and now and then jams; rejected units are pushed off"
     />,
   ],
-  [7, <S.TwoRuns />],
-  [10, <S.Stop />],
-  [9, <S.Checked />],
-  [10, <S.HelpWithMail />],
-  [10, <S.Stations />],
-  [7, <S.TryIt />],
-  [5, <S.End />],
+  [10, <S.MotorStock />],
+  [13, <S.MotorStock compare />],
+  [8, <S.OwnProgram />],
+  [6, <S.End />],
 ];
 
 export const duration = scenes.reduce(

@@ -27,45 +27,9 @@ export const Title = () => (
       An open-source simulator of a manufacturing company
     </Appear>
     <Appear at={1.7} style={{ fontSize: 30, color: C.muted, marginTop: 70 }}>
-      The company, its customers, suppliers and figures are invented.
+      {company.name}: {company.people} people, {company.lines} assembly lines.
+      The company and all its figures are invented.
     </Appear>
-  </Scene>
-);
-
-export const Question = () => (
-  <Scene>
-    <Appear at={0.2} style={{ fontSize: 46, lineHeight: 1.5 }}>
-      A model can read a supplier&apos;s email or check a photograph of a part.
-    </Appear>
-    <Appear at={1.8} style={{ ...big, fontSize: 80, marginTop: 40 }}>
-      What does the company gain from it?
-    </Appear>
-    <Appear at={3.4} style={{ fontSize: 40, color: C.muted, marginTop: 50 }}>
-      A real company can&apos;t run the same year twice. A simulated one can.
-    </Appear>
-  </Scene>
-);
-
-export const Company = () => (
-  <Scene
-    title={company.name}
-    note="Makes actuators and small drives, one plant in Poland"
-  >
-    <div style={row}>
-      {[
-        [`${company.people}`, "employees"],
-        [`€${Math.round(company.revenue / 1e6)}M`, "planned yearly revenue"],
-        [`${company.lines}`, "assembly lines"],
-        [`${company.suppliers}`, "suppliers"],
-      ].map(([value, label], i) => (
-        <Appear key={label} at={0.5 + i * 0.3} style={{ flex: 1 }}>
-          <Box>
-            <div style={{ ...big, fontSize: 92 }}>{value}</div>
-            <div style={{ fontSize: 32, color: C.muted }}>{label}</div>
-          </Box>
-        </Appear>
-      ))}
-    </div>
   </Scene>
 );
 
@@ -95,10 +59,13 @@ export const Halves = () => {
     </Box>
   );
   return (
-    <Scene title="The world and the company">
+    <Scene
+      title="What is inside"
+      note="It plays out a year of the company, event by event, with chance in it"
+    >
       <div style={{ ...row, alignItems: "stretch" }}>
         <Appear at={0.4} style={{ flex: 1, display: "flex" }}>
-          {half("The world", "what the company cannot decide", [
+          {half("The world", "what happens to the company", [
             "Customers order and complain",
             "Suppliers deliver late or stop",
             "Machines break down",
@@ -108,7 +75,7 @@ export const Halves = () => {
         <Appear at={1.4} style={{ flex: 1, display: "flex" }}>
           {half(
             "The company",
-            "what you change in an experiment",
+            "what it does about it",
             [
               "Sales quotes and enters orders",
               "Planning and purchasing",
@@ -122,86 +89,6 @@ export const Halves = () => {
     </Scene>
   );
 };
-
-const STEPS = [
-  ["Order", "orders lost or mistyped"],
-  ["Sales", "quotes won or lost"],
-  ["Planning", "the forecast is wrong"],
-  ["Purchasing", "mail read late"],
-  ["Delivery", "late, short, defective"],
-  ["Production", "breakdowns, people off"],
-  ["Shipping", "not enough in stock"],
-  ["Payment", "customers pay late"],
-];
-
-// The second row runs right to left, so that the arrows lead through all eight steps.
-const PLACES = [0, 1, 2, 3, 7, 6, 5, 4];
-
-const Arrow: React.FC<{
-  at: number;
-  children: string;
-  style: React.CSSProperties;
-}> = ({ at, children, style }) => (
-  <Appear
-    at={at}
-    style={{ position: "absolute", fontSize: 44, color: C.muted, ...style }}
-  >
-    {children}
-  </Appear>
-);
-
-export const Flow = () => (
-  <Scene
-    title="From order to payment"
-    note="At each step something can go wrong, and it carries through to the next"
-  >
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(4, 1fr)",
-        gap: "100px 70px",
-      }}
-    >
-      {STEPS.map(([name, wrong], i) => (
-        <div
-          key={name}
-          style={{
-            position: "relative",
-            gridColumn: (PLACES[i] % 4) + 1,
-            gridRow: Math.floor(PLACES[i] / 4) + 1,
-          }}
-        >
-          <Appear at={0.5 + i * 0.6}>
-            <Box style={{ height: 130 }}>
-              <Heading>{name}</Heading>
-            </Box>
-          </Appear>
-          <Appear
-            at={1 + i * 0.6}
-            style={{ fontSize: 28, color: C.orange, marginTop: 14 }}
-          >
-            {wrong}
-          </Appear>
-          {i < 3 && (
-            <Arrow at={0.9 + i * 0.6} style={{ right: -58, top: 36 }}>
-              →
-            </Arrow>
-          )}
-          {i === 3 && (
-            <Arrow at={0.9 + i * 0.6} style={{ left: "47%", bottom: -80 }}>
-              ↓
-            </Arrow>
-          )}
-          {i > 3 && i < 7 && (
-            <Arrow at={0.9 + i * 0.6} style={{ left: -58, top: 36 }}>
-              ←
-            </Arrow>
-          )}
-        </div>
-      ))}
-    </div>
-  </Scene>
-);
 
 export const Screen: React.FC<{
   file: string;
@@ -237,8 +124,8 @@ export const Screen: React.FC<{
 
 export const Mail = () => (
   <Scene
-    title="Much of what matters arrives as text"
-    note="Every supplier writes in its own way"
+    title="Suppliers write in their own words"
+    note="A later delivery date, somewhere in an email"
   >
     <Appear at={0.5} style={{ alignSelf: "center", width: 1400 }}>
       <Box>
@@ -297,282 +184,313 @@ export const Line: React.FC<{ file: string; title: string; note: string }> = ({
   </Scene>
 );
 
-export const TwoRuns = () => (
-  <Scene
-    title="Run the same year twice"
-    note="Same customers, same causes of trouble, one thing done differently"
-  >
-    <div style={{ ...row, alignItems: "center", gap: 70 }}>
-      <Appear at={0.4} style={{ flex: 1 }}>
-        <Box>
-          <Heading>Same starting point</Heading>
-          <div style={{ fontSize: 30, marginTop: 14 }}>
-            company, scenario, random seed
-          </div>
-        </Box>
-      </Appear>
-      <div style={{ flex: 1.3 }}>
-        <Appear at={1.3}>
-          <Box>
-            <Heading>Run A: as today</Heading>
-          </Box>
-        </Appear>
-        <Appear at={2} style={{ marginTop: 40 }}>
-          <Box accent>
-            <Heading>Run B: with your change</Heading>
-          </Box>
-        </Appear>
-      </div>
-      <Appear at={3} style={{ flex: 1 }}>
-        <Box>
-          <Heading>Compare</Heading>
-          <div style={{ fontSize: 30, marginTop: 14 }}>
-            orders on time, penalties, profit, cash, stock
-          </div>
-        </Box>
-      </Appear>
-    </div>
-  </Scene>
-);
+const day = (iso: string) =>
+  new Date(iso.slice(0, 10)).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
 
-export const Stop = () => {
-  const panels: [string, number[]][] = [
-    ["Extra hours lines waited for parts", data.stop["lines wait"]],
-    [
-      "Extra days of lateness on car maker shipments",
-      data.stop["OEM orders late"],
-    ],
-    ["Extra penalties booked at month end", data.stop["penalties booked"]],
-  ];
-  const drawn = useProgress(0.8, 5);
-  const step = 1600 / data.weeks.length;
-  const zero = data.weeks.indexOf(0) * step;
+export const Day = () => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const rows = data.day as [string, string, string, boolean][];
+  const [each, visible, height] = [0.85, 9, 76];
+  // The list moves up as new events arrive, like a log being written.
+  const scrolled = Math.max(0, frame / fps / each - visible + 1);
   return (
     <Scene
-      title="The only motor supplier stops"
-      note="What it adds week by week, average of 30 simulated years"
+      title="One day inside it: 19 October"
+      note="A selection from the event log. In orange: things going wrong."
     >
-      {panels.map(([title, values]) => {
-        const top = Math.max(...values);
-        return (
-          <div key={title} style={{ marginBottom: 22 }}>
-            <div style={{ fontSize: 30, color: C.ink, marginBottom: 8 }}>
-              {title}
-            </div>
-            <svg width={1680} height={150}>
-              {values.map((v, i) => {
-                const h =
-                  i / values.length < drawn ? (Math.max(0, v) / top) * 140 : 0;
-                return (
-                  <rect
-                    key={i}
-                    x={i * step + 10}
-                    y={148 - h}
-                    width={step - 20}
-                    height={h}
-                    rx={4}
-                    fill={C.series1}
-                  />
-                );
-              })}
-              <line x1={0} x2={1600} y1={149} y2={149} stroke={C.border} />
-              <line
-                x1={zero}
-                x2={zero}
-                y1={0}
-                y2={150}
-                stroke={C.orange}
-                strokeWidth={3}
-                strokeDasharray="8 8"
-              />
-            </svg>
-          </div>
-        );
-      })}
-      <div style={{ fontSize: 28, color: C.muted }}>
-        Each bar is a week. The dashed line is the day of the stop.
+      <div style={{ height: visible * height, overflow: "hidden" }}>
+        <div
+          style={{
+            translate: `0px ${-Math.min(scrolled, rows.length - visible) * height}px`,
+          }}
+        >
+          {rows.map(([time, who, what, bad], i) => (
+            <Appear
+              key={time + what}
+              at={0.3 + i * each}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                height,
+                fontSize: 36,
+                borderBottom: `2px solid ${C.border}`,
+              }}
+            >
+              <div
+                style={{
+                  width: 170,
+                  color: C.muted,
+                  fontVariantNumeric: "tabular-nums",
+                }}
+              >
+                {time}
+              </div>
+              <div style={{ width: 330, color: C.accent }}>{who}</div>
+              <div style={{ color: bad ? C.orange : C.body }}>{what}</div>
+            </Appear>
+          ))}
+        </div>
       </div>
     </Scene>
   );
 };
 
-export const Checked = () => (
-  <Scene
-    title="How far it can be trusted"
-    note="Expectations were written down before the runs"
-  >
-    <div style={row}>
-      {[
-        ["0", "difference between departments' records in 240 simulated years"],
-        ["25 / 25", "expected reactions to disturbances went the expected way"],
-        [
-          "2 of 6",
-          "known operations phenomena appear: not enough to study them",
-        ],
-      ].map(([value, label], i) => (
-        <Appear
-          key={value}
-          at={0.5 + i * 1.1}
-          style={{ flex: 1, display: "flex" }}
-        >
-          <Box style={{ flex: 1 }}>
-            <div
-              style={{
-                ...big,
-                fontSize: 90,
-                color: i === 2 ? C.orange : C.ink,
-              }}
-            >
-              {value}
-            </div>
-            <div style={{ fontSize: 32, marginTop: 16, lineHeight: 1.4 }}>
-              {label}
-            </div>
-          </Box>
-        </Appear>
-      ))}
-    </div>
-    <Appear at={4.2} style={{ fontSize: 36, marginTop: 60 }}>
-      Good for comparing ways of working inside this company. Not a forecast for
-      a real one.
-    </Appear>
-  </Scene>
-);
-
-// docs/supplier-mail.md: the motor-crisis scenario, 60 runs.
-const MAIL_RESULTS = [
-  ["Hours lines wait for parts", "382", "−84"],
-  ["Car maker orders on time", "92.7%", "+1.1 pt"],
-  ["Late penalties", "€115k", "−€28k"],
-  ["Profit after stock holding cost", "€281k", "+€60k"],
-];
-
-export const HelpWithMail = () => (
-  <Scene
-    title="Experiment: AI help with supplier mail"
-    note="A small model reads each message; the buyer still decides. A year with a supplier in trouble."
-  >
-    <div style={{ display: "flex", fontSize: 30, color: C.muted }}>
-      <div style={{ flex: 2 }} />
-      <div style={{ flex: 1, textAlign: "right" }}>Without help</div>
-      <div style={{ flex: 1, textAlign: "right" }}>Change with help</div>
-    </div>
-    {MAIL_RESULTS.map(([name, before, change], i) => (
-      <Appear
-        key={name}
-        at={0.6 + i * 0.7}
-        style={{
-          display: "flex",
-          fontSize: 44,
-          padding: "22px 0",
-          borderBottom: `2px solid ${C.border}`,
-        }}
-      >
-        <div style={{ flex: 2 }}>{name}</div>
-        <div style={{ flex: 1, textAlign: "right" }}>{before}</div>
-        <div style={{ flex: 1, textAlign: "right", color: C.accent }}>
-          {change}
-        </div>
-      </Appear>
-    ))}
-    <Appear at={4.5} style={{ fontSize: 34, color: C.orange, marginTop: 40 }}>
-      In a normal year it changes nothing measurable. If it misses 3% of
-      messages, the gain is gone.
-    </Appear>
-  </Scene>
-);
-
-export const Stations = () => {
-  const X = (v: number) => 560 + ((v + 0.02) / 0.12) * 1080;
-  const shown = useProgress(0.6, 3);
+export const Journey = () => {
+  const steps = data.journey;
+  const first = (activity: string) =>
+    steps.find((s) => s.activity === activity)!;
+  const last = (activity: string) =>
+    [...steps].reverse().find((s) => s.activity === activity)!;
+  const at = (iso: string) => `${day(iso)}, ${iso.slice(11, 16)}`;
+  const list = [
+    [
+      `${day(first("purchase order sent").time)} to ${day(last("goods received").time)}`,
+      "Parts are ordered and arrive",
+    ],
+    [
+      `from ${day(first("production started").time)}`,
+      "Production starts, on the car maker's forecast",
+    ],
+    [
+      at(first("sales order received").time),
+      "The customer's order arrives by mail",
+    ],
+    [at(first("sales order entered").time), "Sales enters it"],
+    [at(last("production finished").time), "The last batch is finished"],
+    [at(first("goods shipped").time), "The warehouse ships it"],
+    [at(first("sales invoice issued").time), "Finance invoices it"],
+  ];
   return (
     <Scene
-      title="Experiment: which station to improve"
-      note="Change in line output: simulation against a calculation on paper"
+      title="Every order can be traced"
+      note={`One of them, among ${data.events.toLocaleString("en-GB")} events in the simulated year`}
     >
-      <div style={{ display: "flex", gap: 50, fontSize: 28, marginBottom: 10 }}>
-        <span>
-          <span style={{ color: C.series1 }}>● </span>simulation, 95% interval
-        </span>
-        <span>
-          <span style={{ color: C.series2 }}>◇ </span>calculation on paper
-        </span>
-      </div>
-      <svg width={1680} height={720} style={{ fontSize: 28, fill: C.body }}>
-        {[0, 0.02, 0.04, 0.06, 0.08, 0.1].map((v) => (
-          <g key={v}>
-            <line x1={X(v)} x2={X(v)} y1={0} y2={670} stroke={C.border} />
-            <text x={X(v)} y={710} textAnchor="middle" fill={C.muted}>
-              {v ? `+${Math.round(v * 100)}%` : "0"}
+      {list.map(([when, what], i) => (
+        <Appear
+          key={what}
+          at={0.5 + i * 1.1}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 36,
+            height: 100,
+          }}
+        >
+          <div
+            style={{
+              width: 460,
+              textAlign: "right",
+              fontSize: 36,
+              color: C.muted,
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            {when}
+          </div>
+          <div
+            style={{
+              width: 24,
+              height: 24,
+              borderRadius: 12,
+              background: C.series1,
+            }}
+          />
+          <div style={{ fontSize: 44 }}>{what}</div>
+        </Appear>
+      ))}
+    </Scene>
+  );
+};
+
+/** The stock of micro motors through the year; with `compare`, also the same year with more motors held. */
+export const MotorStock: React.FC<{ compare?: boolean }> = ({ compare }) => {
+  const [W, H, L, B] = [1680, compare ? 440 : 620, 130, 60];
+  const time = (iso: string) => Date.parse(iso);
+  const t0 = time(data.stock[0][0] as string);
+  const t1 = time(data.stock[data.stock.length - 1][0] as string);
+  const top =
+    Math.ceil(
+      Math.max(
+        ...[...data.stock, ...data.buffered].map((d) => d[1] as number),
+      ) / 2e5,
+    ) * 2e5;
+  const x = (iso: string) => L + ((time(iso) - t0) / (t1 - t0)) * (W - L - 20);
+  const y = (v: number) => (H - B) * (1 - v / top) + 10;
+  const drawn = useProgress(0.6, 6) * W;
+  const path = (series: (string | number)[][]) =>
+    series
+      .map(([d, v], i) => `${i ? "L" : "M"}${x(d as string)},${y(v as number)}`)
+      .join(" ");
+  const [today, held] = data.rerun;
+  const table: [string, string, string][] = [
+    [
+      "Car maker orders on time",
+      `${(today.on_time_oem * 100).toFixed(0)}%`,
+      `${(held.on_time_oem * 100).toFixed(0)}%`,
+    ],
+    [
+      "Hours lines wait for parts",
+      today.waiting_hours.toFixed(0),
+      held.waiting_hours.toFixed(0),
+    ],
+    [
+      "Money tied up in stock",
+      `€${(today.stock / 1e6).toFixed(1)}M`,
+      `€${(held.stock / 1e6).toFixed(1)}M`,
+    ],
+  ];
+  return (
+    <Scene
+      title={
+        compare
+          ? "Then run the same year again, differently"
+          : "Something goes wrong: the motor supplier stops"
+      }
+      note={
+        compare
+          ? "Same orders, same breakdowns. The only change: six weeks of motors in stock instead of two."
+          : "Micro motors in stock through 2026, one simulated run"
+      }
+    >
+      {compare && (
+        <div
+          style={{ display: "flex", gap: 50, fontSize: 28, marginBottom: 10 }}
+        >
+          <span>
+            <b style={{ color: C.series1 }}>━ </b>two weeks of stock
+          </span>
+          <span>
+            <b style={{ color: C.series2 }}>━ </b>six weeks of motors
+          </span>
+        </div>
+      )}
+      <svg width={W} height={H} style={{ fontSize: 28, fill: C.muted }}>
+        <rect
+          x={x(data.outage[0])}
+          y={10}
+          width={x(data.outage[1]) - x(data.outage[0])}
+          height={H - B}
+          fill={C.panel}
+        />
+        <text x={x(data.outage[0]) + 14} y={46} fill={C.orange}>
+          Supplier not delivering
+        </text>
+        {[0, 0.5, 1].map((f) => (
+          <g key={f}>
+            <line
+              x1={L}
+              x2={W - 20}
+              y1={y(top * f)}
+              y2={y(top * f)}
+              stroke={C.border}
+            />
+            <text x={L - 16} y={y(top * f) + 10} textAnchor="end">
+              {(top * f) / 1000}k
             </text>
           </g>
         ))}
-        {data.stations.map((s, i) => {
-          const group = Math.floor(i / 5);
-          const y = 62 + i * 58 + group * 58;
-          const px = X(s.paper);
-          return (
-            <g key={i} opacity={i / data.stations.length < shown ? 1 : 0}>
-              {i % 5 === 0 && (
-                <text x={0} y={y - 40} fill={C.ink} fontWeight={600}>
-                  {group ? "Half as many jams" : "10% faster"}
-                </text>
-              )}
-              <text x={30} y={y + 10}>
-                {s.name}
-              </text>
-              <line
-                x1={X(s.low)}
-                x2={X(s.high)}
-                y1={y}
-                y2={y}
-                stroke={C.series1}
-                strokeWidth={4}
-              />
-              <circle cx={X(s.gain)} cy={y} r={11} fill={C.series1} />
-              <path
-                d={`M${px} ${y - 14} l14 14 -14 14 -14 -14 z`}
-                fill="none"
-                stroke={C.series2}
-                strokeWidth={4}
-              />
-            </g>
-          );
-        })}
+        {["Jan", "Mar", "May", "Jul", "Sep", "Nov"].map((m, i) => (
+          <text
+            key={m}
+            x={x(`2026-${String(i * 2 + 1).padStart(2, "0")}-04`)}
+            y={H - 8}
+          >
+            {m}
+          </text>
+        ))}
+        <clipPath id="reveal">
+          <rect x={0} y={0} width={drawn} height={H} />
+        </clipPath>
+        <g
+          clipPath="url(#reveal)"
+          fill="none"
+          strokeWidth={5}
+          strokeLinejoin="round"
+        >
+          <path d={path(data.stock)} stroke={C.series1} />
+          {compare && <path d={path(data.buffered)} stroke={C.series2} />}
+        </g>
       </svg>
+      {compare && (
+        <Appear at={5} style={{ marginTop: 24, fontSize: 32 }}>
+          {table.map(([name, a, b]) => (
+            <div
+              key={name}
+              style={{
+                display: "flex",
+                padding: "8px 0",
+                borderBottom: `2px solid ${C.border}`,
+              }}
+            >
+              <div style={{ width: 760 }}>{name}</div>
+              <div style={{ width: 260, textAlign: "right", color: C.series1 }}>
+                {a}
+              </div>
+              <div style={{ width: 260, textAlign: "right", color: C.series2 }}>
+                {b}
+              </div>
+            </div>
+          ))}
+          <div style={{ fontSize: 26, color: C.muted, marginTop: 12 }}>
+            Averages of 20 simulated years.
+          </div>
+        </Appear>
+      )}
     </Scene>
   );
 };
 
-export const TryIt = () => (
-  <Scene title="Try it" note="These commands need only uv: no Docker, no ERP">
-    <Box style={{ fontFamily: "monospace", fontSize: 38, lineHeight: 2.2 }}>
-      {[
-        "git clone https://github.com/aslucki/enterprise-sim",
-        "cd enterprise-sim",
-        "uv run opslab summary",
-        "uv run opslab simulate --no-erp --scenario motor-crisis",
-        "uv run opslab compare baseline motor-crisis",
-      ].map((line, i) => (
-        <Appear key={line} at={0.5 + i * 0.6}>
-          <span style={{ color: C.muted }}>$ </span>
-          {line}
-        </Appear>
-      ))}
-    </Box>
+export const OwnProgram = () => (
+  <Scene
+    title="Or connect your own program"
+    note="It works through the ERP system and a mailbox, as it would in a real company"
+  >
+    <div style={{ ...row, alignItems: "center", gap: 70 }}>
+      <Appear at={0.4} style={{ flex: 1 }}>
+        <Box accent>
+          <Heading>Your program</Heading>
+          <div style={{ fontSize: 30, marginTop: 14 }}>
+            buys parts, plans production or enters orders
+          </div>
+        </Box>
+      </Appear>
+      <div style={{ fontSize: 70, color: C.muted }}>⇄</div>
+      <Appear at={1.4} style={{ flex: 0.8 }}>
+        <Box>
+          <Heading>ERPNext</Heading>
+        </Box>
+        <Box style={{ marginTop: 40 }}>
+          <Heading>Mailbox</Heading>
+        </Box>
+      </Appear>
+      <div style={{ fontSize: 70, color: C.muted }}>⇄</div>
+      <Appear at={2.4} style={{ flex: 1 }}>
+        <Box>
+          <Heading>The company</Heading>
+          <div style={{ fontSize: 30, marginTop: 14 }}>
+            suppliers, customers and lines carry on
+          </div>
+        </Box>
+      </Appear>
+    </div>
   </Scene>
 );
 
 export const End = () => (
   <Scene>
-    <Appear at={0.2} style={{ ...big, fontSize: 80 }}>
+    <Appear at={0.2} style={{ ...big, fontSize: 72 }}>
+      The simulator is on GitHub, free to use.
+    </Appear>
+    <Appear at={1} style={{ fontSize: 48, color: C.accent, marginTop: 40 }}>
       github.com/aslucki/enterprise-sim
     </Appear>
-    <Appear at={1} style={{ fontSize: 40, marginTop: 30 }}>
-      MIT licence: use it, change it, build on it.
-    </Appear>
-    <Appear at={1.8} style={{ fontSize: 34, color: C.muted, marginTop: 60 }}>
-      slucki.com
+    <Appear at={1.8} style={{ fontSize: 32, color: C.muted, marginTop: 60 }}>
+      MIT licence
     </Appear>
   </Scene>
 );

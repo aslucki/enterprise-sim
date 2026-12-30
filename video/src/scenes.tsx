@@ -134,6 +134,22 @@ const STEPS = [
   ["Payment", "customers pay late"],
 ];
 
+// The second row runs right to left, so that the arrows lead through all eight steps.
+const PLACES = [0, 1, 2, 3, 7, 6, 5, 4];
+
+const Arrow: React.FC<{
+  at: number;
+  children: string;
+  style: React.CSSProperties;
+}> = ({ at, children, style }) => (
+  <Appear
+    at={at}
+    style={{ position: "absolute", fontSize: 44, color: C.muted, ...style }}
+  >
+    {children}
+  </Appear>
+);
+
 export const Flow = () => (
   <Scene
     title="From order to payment"
@@ -143,23 +159,45 @@ export const Flow = () => (
       style={{
         display: "grid",
         gridTemplateColumns: "repeat(4, 1fr)",
-        gap: "50px 30px",
+        gap: "100px 70px",
       }}
     >
       {STEPS.map(([name, wrong], i) => (
-        <Appear key={name} at={0.5 + i * 0.6}>
-          <Box style={{ height: 130 }}>
-            <Heading>
-              {i + 1} {name}
-            </Heading>
-          </Box>
+        <div
+          key={name}
+          style={{
+            position: "relative",
+            gridColumn: (PLACES[i] % 4) + 1,
+            gridRow: Math.floor(PLACES[i] / 4) + 1,
+          }}
+        >
+          <Appear at={0.5 + i * 0.6}>
+            <Box style={{ height: 130 }}>
+              <Heading>{name}</Heading>
+            </Box>
+          </Appear>
           <Appear
             at={1 + i * 0.6}
             style={{ fontSize: 28, color: C.orange, marginTop: 14 }}
           >
             {wrong}
           </Appear>
-        </Appear>
+          {i < 3 && (
+            <Arrow at={0.9 + i * 0.6} style={{ right: -58, top: 36 }}>
+              →
+            </Arrow>
+          )}
+          {i === 3 && (
+            <Arrow at={0.9 + i * 0.6} style={{ left: "47%", bottom: -80 }}>
+              ↓
+            </Arrow>
+          )}
+          {i > 3 && i < 7 && (
+            <Arrow at={0.9 + i * 0.6} style={{ left: -58, top: 36 }}>
+              ←
+            </Arrow>
+          )}
+        </div>
       ))}
     </div>
   </Scene>

@@ -7,6 +7,9 @@ suppliers, products and figures are invented and describe no real business.
 **Status:** the company and its processes are defined and its master data loads into a local ERPNext. The company runs in simulated time,
 from customer orders to payments, with quality, maintenance, disruptions and scenario comparison.
 
+An overview with a two-minute video, the checks and the first experiments:
+[slucki.com/blog/simulated-factory](https://slucki.com/blog/simulated-factory/).
+
 ## Try it
 
 Requires [uv](https://docs.astral.sh/uv/).

@@ -31,7 +31,7 @@ class Measurement:
 
 def measure(line: Line, hours: float, seed: int, steady: bool, simulator: Path = factory.SIMULATOR) -> Measurement:
     source = factory.FACTORY / line.id.lower()
-    copy = factory.COPIES / f"measure-{datetime.now():%Y%m%d-%H%M%S}-{'steady' if steady else seed}"
+    copy = factory.COPIES / f"measure-{datetime.now():%Y%m%d-%H%M%S-%f}-{'steady' if steady else seed}"
     shutil.copytree(source, copy)
     (copy / "scene.json").write_text(json.dumps(factory.scene(line, seed, steady)))
     duration = round(hours * 3600)

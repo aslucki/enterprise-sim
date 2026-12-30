@@ -122,6 +122,8 @@ An operator's screen for the 3D line with alarms, in FUXA: see [docs/scada.md](d
 | [docs/simulation.md](docs/simulation.md) | How the simulation behaves, its event log and limits |
 | [docs/adr/](docs/adr/) | Design decisions that bind later work |
 | [docs/baseline.md](docs/baseline.md) | How the company does today, and what each decision would change |
+| [docs/behaviour.md](docs/behaviour.md) | Checks that the simulated company behaves like a company |
+| [docs/line-improvement.md](docs/line-improvement.md) | Experiment: which station of the line is worth improving |
 | [docs/inspection.md](docs/inspection.md) | Experiment: finding defects in photographs of parts |
 | [infra/erpnext/](infra/erpnext/) | Local ERPNext |
 | [infra/mail/](infra/mail/) | Local mail server |
